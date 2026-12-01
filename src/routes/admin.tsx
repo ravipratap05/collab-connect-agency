@@ -1,4 +1,3 @@
-
 import type { ReactNode, FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -288,7 +287,8 @@ function AdminDashboard() {
         const pkg = c.package_id ? packageMap.get(c.package_id) : undefined;
         const items = byClient.get(c.id) ?? [];
 
-        const countType = (type: string) => {
+        // Published count / Total package deliverables
+        const countType = (type: string, packageTotal: number) => {
           const matching = items.filter(
             (i) => i.content_type?.toLowerCase() === type
           );
@@ -297,7 +297,7 @@ function AdminDashboard() {
             matching.filter(
               (i) => i.status?.toLowerCase() === "completed"
             ).length,
-            matching.length,
+            Number(packageTotal || 0),
           ] as [number, number];
         };
 
@@ -328,10 +328,10 @@ function AdminDashboard() {
           completed: items.filter(
             (i) => i.status?.toLowerCase() === "completed"
           ).length,
-          reels: countType("reel"),
-          stories: countType("story"),
-          carousels: countType("carousel"),
-          posts: countType("post"),
+          reels: countType("reel", Number(pkg?.reels_total || 0)),
+          stories: countType("story", Number(pkg?.stories_total || 0)),
+          carousels: countType("carousel", Number(pkg?.carousels_total || 0)),
+          posts: countType("post", Number(pkg?.posts_total || 0)),
           notes: c.notes || "",
           discountNote: c.discount_note || "",
         };
@@ -936,8 +936,7 @@ function AdminDashboard() {
             </div>
           )}
 
-          
-          {/* CLIENTS PAGE */}
+                    {/* CLIENTS PAGE */}
           {activeSection === "Clients" && (
             <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
               <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -1219,7 +1218,7 @@ function AdminDashboard() {
         </main>
       </div>
 
-      {/* ADD CLIENT MODAL */}
+            {/* ADD CLIENT MODAL */}
       {showAddClient && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
           <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-8">
@@ -1281,7 +1280,6 @@ function AdminDashboard() {
         </div>
       )}
 
-      
       {/* CLIENT DETAILS MODAL */}
       {selectedClient && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-5">
@@ -1353,7 +1351,7 @@ function AdminDashboard() {
                     <div key={label as string} className="rounded-lg bg-[#F3ECEE] p-3">
                       <p className="text-xs text-[#805E68]">{label as string}</p>
                       <p className="mt-1 text-lg font-semibold text-[#552632]">{pair[0]} / {pair[1]}</p>
-                      <p className="text-[10px] text-[#98747D]">Published / Created</p>
+                      <p className="text-[10px] text-[#98747D]">Published / Total</p>
                     </div>
                   );
                 })}

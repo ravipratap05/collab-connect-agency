@@ -109,7 +109,7 @@ const emptyClient = {
   currency: "INR",
   start_date: "",
   expiry_date: "",
-  status: "Active",
+  status: "active",
   discount_note: "",
   notes: "",
 };
@@ -662,8 +662,17 @@ function AdminDashboard() {
 
               <div className="w-full min-w-0">
                 <label className="mb-2 block text-xs font-semibold text-[#552632]">Status</label>
-                <select value={newClient.status} onChange={(event) => setNewClient({ ...newClient, status: event.target.value })} className="block w-full min-w-0 max-w-full box-border rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]">
-                  <option>Active</option><option>Pending</option><option>Paused</option><option>Completed</option>
+                <select
+                  value={newClient.status}
+                  onChange={(event) =>
+                    setNewClient({ ...newClient, status: event.target.value })
+                  }
+                  className="block w-full min-w-0 max-w-full box-border rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="paused">Paused</option>
+                  <option value="completed">Completed</option>
                 </select>
               </div>
 

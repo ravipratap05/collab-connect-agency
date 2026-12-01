@@ -1,147 +1,82 @@
 
 import type { ReactNode } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getAdminSession } from "../lib/supabase/get-admin-session";
 import { createClient as createSupabaseClient } from "../lib/supabase/client";
 import {
-  LayoutDashboard,
-  Users,
-  Package,
-  CalendarDays,
-  CreditCard,
-  BarChart3,
-  Settings,
-  Search,
-  Bell,
-  Plus,
-  ArrowUpRight,
-  CheckCircle2,
-  ChevronDown,
-  Menu,
-  X,
-  Instagram,
-  Clapperboard,
-  Images,
-  MessageCircle,
-  Activity,
-  Sparkles,
-  LogOut,
+  LayoutDashboard, Users, Package, CalendarDays, CreditCard,
+  BarChart3, Settings, Search, Bell, Plus, ArrowUpRight,
+  CheckCircle2, ChevronDown, Menu, X, Instagram,
+  Clapperboard, Images, MessageCircle, Activity, Sparkles,
+  LogOut, Loader2, AlertCircle, RefreshCw,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: async () => {
     const isAdmin = await getAdminSession();
-
-    if (!isAdmin) {
-      throw redirect({
-        to: "/login",
-        replace: true,
-      });
-    }
+    if (!isAdmin) throw redirect({ to: "/login", replace: true });
   },
   component: AdminDashboard,
 });
 
-type Client = {
-  id: number;
+type ClientRecord = {
+  id: string;
   name: string;
+  email: string;
+  phone: string | null;
+  package_id: string | null;
+  start_date: string | null;
+  expiry_date: string | null;
+  status: string | null;
+  business_name: string | null;
+  notes: string | null;
+};
+
+type PackageRecord = {
+  id: string;
+  name: string;
+  price: number;
+  reels_total: number;
+  stories_total: number;
+  carousels_total: number;
+  posts_total: number;
+};
+
+type ContentRecord = {
+  id: string;
+  client_id: string;
+  content_type: string;
+  status: string;
+};
+
+type PaymentRecord = {
+  id: string;
+  client_id: string;
+  amount: number;
+  status: string;
+};
+
+type ClientView = {
+  id: string;
+  name: string;
+  email: string;
   brand: string;
-  initials: string;
+  phone: string;
   package: string;
+  packageId: string;
+  price: number;
+  start: string;
+  expiry: string;
+  status: string;
   total: number;
   completed: number;
   reels: [number, number];
   stories: [number, number];
   carousels: [number, number];
-  start: string;
-  expiry: string;
-  status: string;
-  color: string;
+  posts: [number, number];
+  notes: string;
 };
-
-const initialClients: Client[] = [
-  {
-    id: 1,
-    name: "Client One",
-    brand: "Lifestyle & Fashion",
-    initials: "CO",
-    package: "Growth",
-    total: 16,
-    completed: 9,
-    reels: [5, 8],
-    stories: [3, 6],
-    carousels: [1, 2],
-    start: "01 Dec 2026",
-    expiry: "31 Dec 2026",
-    status: "Active",
-    color: "#A66A78",
-  },
-  {
-    id: 2,
-    name: "Client Two",
-    brand: "Beauty & Skincare",
-    initials: "CT",
-    package: "Starter",
-    total: 10,
-    completed: 7,
-    reels: [4, 6],
-    stories: [1, 2],
-    carousels: [2, 2],
-    start: "01 Dec 2026",
-    expiry: "31 Dec 2026",
-    status: "Active",
-    color: "#9B806D",
-  },
-  {
-    id: 3,
-    name: "Client Three",
-    brand: "Personal Branding",
-    initials: "CT",
-    package: "Pro",
-    total: 12,
-    completed: 5,
-    reels: [3, 8],
-    stories: [1, 2],
-    carousels: [1, 2],
-    start: "05 Dec 2026",
-    expiry: "04 Jan 2027",
-    status: "Active",
-    color: "#758A7B",
-  },
-  {
-    id: 4,
-    name: "Client Four",
-    brand: "Hospitality",
-    initials: "CF",
-    package: "Growth",
-    total: 8,
-    completed: 6,
-    reels: [3, 4],
-    stories: [1, 2],
-    carousels: [2, 2],
-    start: "01 Dec 2026",
-    expiry: "31 Dec 2026",
-    status: "Active",
-    color: "#9A8298",
-  },
-  {
-    id: 5,
-    name: "Client Five",
-    brand: "Fitness & Wellness",
-    initials: "CF",
-    package: "Premium",
-    total: 20,
-    completed: 10,
-    reels: [6, 12],
-    stories: [2, 4],
-    carousels: [2, 4],
-    start: "01 Dec 2026",
-    expiry: "31 Dec 2026",
-    status: "Active",
-    color: "#9B795A",
-  },
-];
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
@@ -153,30 +88,237 @@ const navigation = [
   { label: "Analytics", icon: BarChart3 },
 ];
 
+function formatDate(value: string | null) {
+  if (!value) return "Not set";
+  return new Date(value + "T00:00:00").toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "CL";
+}
+
+function money(value: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
 function AdminDashboard() {
   const navigate = useNavigate();
 
-  const [clients] = useState(initialClients);
+  const [clients, setClients] = useState<ClientView[]>([]);
+  const [packages, setPackages] = useState<PackageRecord[]>([]);
+  const [content, setContent] = useState<ContentRecord[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showAddClient, setShowAddClient] = useState(false);
+  const [savingClient, setSavingClient] = useState(false);
+  const [formMessage, setFormMessage] = useState("");
+
+  const [newClient, setNewClient] = useState({
+    name: "",
+    business_name: "",
+    email: "",
+    phone: "",
+    package_id: "",
+    start_date: "",
+    expiry_date: "",
+    status: "Active",
+    notes: "",
+  });
+
+  async function loadDashboard() {
+    setLoading(true);
+    setError("");
+
+    try {
+      const supabase = createSupabaseClient() as any;
+
+      const [
+        clientsResult,
+        packagesResult,
+        contentResult,
+        paymentsResult,
+      ] = await Promise.all([
+        supabase.from("clients").select(
+          "id,name,email,phone,package_id,start_date,expiry_date,status,business_name,notes"
+        ).order("created_at", { ascending: false }),
+        supabase.from("packages").select(
+          "id,name,price,reels_total,stories_total,carousels_total,posts_total"
+        ),
+        supabase.from("content_items").select(
+          "id,client_id,content_type,status"
+        ),
+        supabase.from("payments").select(
+          "id,client_id,amount,status"
+        ),
+      ]);
+
+      const firstError =
+        clientsResult.error ||
+        packagesResult.error ||
+        contentResult.error ||
+        paymentsResult.error;
+
+      if (firstError) throw firstError;
+
+      const clientRows = (clientsResult.data ?? []) as ClientRecord[];
+      const packageRows = (packagesResult.data ?? []) as PackageRecord[];
+      const contentRows = (contentResult.data ?? []) as ContentRecord[];
+      const paymentRows = (paymentsResult.data ?? []) as PaymentRecord[];
+
+      const packageMap = new Map(
+        packageRows.map((item) => [item.id, item])
+      );
+
+      const contentByClient = new Map<string, ContentRecord[]>();
+      contentRows.forEach((item) => {
+        const existing = contentByClient.get(item.client_id) ?? [];
+        existing.push(item);
+        contentByClient.set(item.client_id, existing);
+      });
+
+      const mappedClients: ClientView[] = clientRows.map((client) => {
+        const assignedPackage = client.package_id
+          ? packageMap.get(client.package_id)
+          : undefined;
+
+        const items = contentByClient.get(client.id) ?? [];
+        const completedItems = items.filter(
+          (item) => item.status?.toLowerCase() === "completed"
+        );
+
+        const countType = (type: string) => {
+          const matching = items.filter(
+            (item) => item.content_type?.toLowerCase() === type
+          );
+          const completed = matching.filter(
+            (item) => item.status?.toLowerCase() === "completed"
+          ).length;
+          return [completed, matching.length] as [number, number];
+        };
+
+        return {
+          id: client.id,
+          name: client.name,
+          email: client.email,
+          brand: client.business_name || "Business not specified",
+          phone: client.phone || "",
+          package: assignedPackage?.name || "No package",
+          packageId: client.package_id || "",
+          price: Number(assignedPackage?.price ?? 0),
+          start: formatDate(client.start_date),
+          expiry: formatDate(client.expiry_date),
+          status: client.status || "Pending",
+          total: items.length,
+          completed: completedItems.length,
+          reels: countType("reel"),
+          stories: countType("story"),
+          carousels: countType("carousel"),
+          posts: countType("post"),
+          notes: client.notes || "",
+        };
+      });
+
+      setClients(mappedClients);
+      setPackages(packageRows);
+      setContent(contentRows);
+      setPayments(paymentRows);
+    } catch (err) {
+      console.error("Dashboard loading error:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load dashboard data. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadDashboard();
+  }, []);
+
+  async function handleAddClient(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormMessage("");
+
+    if (!newClient.package_id) {
+      setFormMessage("Please select a package.");
+      return;
+    }
+
+    setSavingClient(true);
+
+    try {
+      const supabase = createSupabaseClient() as any;
+
+      const { error: insertError } = await supabase
+        .from("clients")
+        .insert({
+          name: newClient.name.trim(),
+          business_name: newClient.business_name.trim() || null,
+          email: newClient.email.trim(),
+          phone: newClient.phone.trim() || null,
+          package_id: newClient.package_id || null,
+          start_date: newClient.start_date || null,
+          expiry_date: newClient.expiry_date || null,
+          status: newClient.status,
+          notes: newClient.notes.trim() || null,
+        });
+
+      if (insertError) throw insertError;
+
+      setShowAddClient(false);
+      setNewClient({
+        name: "",
+        business_name: "",
+        email: "",
+        phone: "",
+        package_id: "",
+        start_date: "",
+        expiry_date: "",
+        status: "Active",
+        notes: "",
+      });
+
+      await loadDashboard();
+    } catch (err) {
+      console.error("Add client error:", err);
+      setFormMessage(
+        err instanceof Error
+          ? err.message
+          : "Unable to add client. Please try again."
+      );
+    } finally {
+      setSavingClient(false);
+    }
+  }
 
   async function handleLogout() {
     setLoggingOut(true);
-
     try {
       const supabase = createSupabaseClient();
       const { error } = await supabase.auth.signOut();
-
-      if (error) {
-        throw error;
-      }
-
-      await navigate({
-        to: "/login",
-        replace: true,
-      });
+      if (error) throw error;
+      await navigate({ to: "/login", replace: true });
     } catch {
       setLoggingOut(false);
       alert("Logout failed. Please try again.");
@@ -184,23 +326,56 @@ function AdminDashboard() {
   }
 
   const totals = useMemo(() => {
-    return clients.reduce(
-      (acc, client) => ({
-        pieces: acc.pieces + client.total,
-        completed: acc.completed + client.completed,
-      }),
-      { pieces: 0, completed: 0 }
-    );
-  }, [clients]);
+    const pieces = content.length;
+    const completed = content.filter(
+      (item) => item.status?.toLowerCase() === "completed"
+    ).length;
 
-  const progress = Math.round(
-    (totals.completed / totals.pieces) * 100
-  );
+    const reels = content.filter(
+      (item) => item.content_type?.toLowerCase() === "reel"
+    );
+    const stories = content.filter(
+      (item) => item.content_type?.toLowerCase() === "story"
+    );
+    const carousels = content.filter(
+      (item) => item.content_type?.toLowerCase() === "carousel"
+    );
+
+    const completedCount = (items: ContentRecord[]) =>
+      items.filter((item) => item.status?.toLowerCase() === "completed").length;
+
+    const paid = payments
+      .filter((item) => item.status?.toLowerCase() === "paid")
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+    const pending = payments
+      .filter((item) => item.status?.toLowerCase() === "pending")
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+    const activeClients = clients.filter(
+      (client) => client.status.toLowerCase() === "active"
+    ).length;
+
+    return {
+      pieces,
+      completed,
+      remaining: pieces - completed,
+      progress: pieces ? Math.round((completed / pieces) * 100) : 0,
+      paid,
+      pending,
+      activeClients,
+      reels: [completedCount(reels), reels.length] as [number, number],
+      stories: [completedCount(stories), stories.length] as [number, number],
+      carousels: [completedCount(carousels), carousels.length] as [number, number],
+    };
+  }, [clients, content, payments]);
 
   const filteredClients = clients.filter((client) => {
+    const term = search.toLowerCase();
     const matchesSearch =
-      client.name.toLowerCase().includes(search.toLowerCase()) ||
-      client.brand.toLowerCase().includes(search.toLowerCase());
+      client.name.toLowerCase().includes(term) ||
+      client.brand.toLowerCase().includes(term) ||
+      client.email.toLowerCase().includes(term);
 
     const matchesFilter =
       activeFilter === "All" || client.package === activeFilter;
@@ -225,11 +400,7 @@ function AdminDashboard() {
                 Agency Management
               </div>
             </div>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="rounded-lg p-2 lg:hidden"
-              aria-label="Close sidebar"
-            >
+            <button onClick={() => setSidebarOpen(false)} className="rounded-lg p-2 lg:hidden" aria-label="Close sidebar">
               <X size={20} />
             </button>
           </div>
@@ -238,17 +409,14 @@ function AdminDashboard() {
             <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#98747D]">
               Workspace
             </p>
-
             <nav className="space-y-1">
               {navigation.map((item, index) => {
                 const Icon = item.icon;
-                const active = index === 0;
-
                 return (
                   <div
                     key={item.label}
                     className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm ${
-                      active
+                      index === 0
                         ? "bg-[#552632] font-medium text-white shadow-md"
                         : "text-[#70545D]"
                     }`}
@@ -257,7 +425,7 @@ function AdminDashboard() {
                     <span>{item.label}</span>
                     {item.label === "Clients" && (
                       <span className="ml-auto rounded-full bg-[#F0E1E3] px-2 py-0.5 text-[10px] text-[#552632]">
-                        5
+                        {clients.length}
                       </span>
                     )}
                   </div>
@@ -270,9 +438,7 @@ function AdminDashboard() {
             <div className="rounded-2xl bg-[#F0E5E7] p-4">
               <div className="mb-2 flex items-center gap-2 text-[#552632]">
                 <Sparkles size={17} />
-                <span className="text-xs font-semibold">
-                  Agency Workspace
-                </span>
+                <span className="text-xs font-semibold">Agency Workspace</span>
               </div>
               <p className="text-xs leading-5 text-[#70545D]">
                 Manage your clients and content operations from one place.
@@ -290,11 +456,7 @@ function AdminDashboard() {
               <Settings size={18} className="text-[#98747D]" />
             </div>
 
-            <button
-              onClick={handleLogout}
-              disabled={loggingOut}
-              className="mt-4 flex w-full items-center gap-3 rounded-xl border border-[#E1D6D9] bg-white px-4 py-3 text-sm font-medium text-[#702F40] transition hover:bg-[#F0E1E3] disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            <button onClick={handleLogout} disabled={loggingOut} className="mt-4 flex w-full items-center gap-3 rounded-xl border border-[#E1D6D9] bg-white px-4 py-3 text-sm font-medium text-[#702F40] transition hover:bg-[#F0E1E3] disabled:opacity-50">
               <LogOut size={18} />
               {loggingOut ? "Signing out..." : "Logout"}
             </button>
@@ -302,45 +464,26 @@ function AdminDashboard() {
         </aside>
 
         {sidebarOpen && (
-          <button
-            className="fixed inset-0 z-40 bg-black/30 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar overlay"
-          />
+          <button className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar overlay" />
         )}
 
         <main className="min-w-0 flex-1">
           <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#D9CDD1] bg-[#F9F6F6]/95 px-4 backdrop-blur-md sm:px-7 lg:px-10">
             <div className="flex items-center gap-3">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="rounded-lg border border-[#D9CDD1] p-2 lg:hidden"
-                aria-label="Open sidebar"
-              >
+              <button onClick={() => setSidebarOpen(true)} className="rounded-lg border border-[#D9CDD1] p-2 lg:hidden" aria-label="Open sidebar">
                 <Menu size={20} />
               </button>
               <div>
-                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#98747D]">
-                  Workspace / Overview
-                </p>
-                <h1 className="font-display text-xl font-semibold sm:text-2xl">
-                  Dashboard Overview
-                </h1>
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#98747D]">Workspace / Overview</p>
+                <h1 className="font-display text-xl font-semibold sm:text-2xl">Dashboard Overview</h1>
               </div>
             </div>
-
             <div className="flex items-center gap-3">
-              <button
-                className="relative rounded-xl border border-[#E0D5D8] bg-white p-2.5 text-[#552632]"
-                aria-label="Notifications"
-              >
+              <button className="relative rounded-xl border border-[#E0D5D8] bg-white p-2.5 text-[#552632]" aria-label="Notifications">
                 <Bell size={18} />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#963E50]" />
               </button>
               <div className="hidden items-center gap-2 sm:flex">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#552632] text-xs font-semibold text-white">
-                  CC
-                </div>
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#552632] text-xs font-semibold text-white">CC</div>
                 <div>
                   <p className="text-xs font-semibold">CollabConnect</p>
                   <p className="text-[10px] text-[#98747D]">Super Admin</p>
@@ -354,132 +497,83 @@ function AdminDashboard() {
             <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
-                  Tuesday, December 1, 2026
+                  Agency live overview
                 </p>
-                <h2 className="font-display text-3xl font-semibold sm:text-4xl">
-                  Welcome back, Founder.
-                </h2>
-                <p className="mt-2 text-sm text-[#70545D]">
-                  Here's what's happening with your agency today.
-                </p>
+                <h2 className="font-display text-3xl font-semibold sm:text-4xl">Welcome back, Founder.</h2>
+                <p className="mt-2 text-sm text-[#70545D]">Here's what's happening with your agency today.</p>
               </div>
-              <button className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-medium text-white shadow-lg shadow-[#552632]/15 transition hover:bg-[#713444]">
-                <Plus size={17} />
-                Add New Client
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => void loadDashboard()} className="flex items-center justify-center gap-2 rounded-xl border border-[#D9CDD1] bg-white px-4 py-3 text-sm font-medium text-[#552632]">
+                  <RefreshCw size={16} /> Refresh
+                </button>
+                <button onClick={() => { setFormMessage(""); setShowAddClient(true); }} className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-medium text-white shadow-lg shadow-[#552632]/15 transition hover:bg-[#713444]">
+                  <Plus size={17} /> Add New Client
+                </button>
+              </div>
             </section>
 
+            {error && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#E5CDD2] bg-[#F8ECEE] p-5 text-sm text-[#702F40] sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={19} className="mt-0.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+                <button onClick={() => void loadDashboard()} className="font-semibold underline">Try again</button>
+              </div>
+            )}
+
             <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <StatCard
-                title="Total Clients"
-                value="05"
-                detail="All active clients"
-                icon={<Users size={20} />}
-                trend="+2 this month"
-              />
-              <StatCard
-                title="Active Packages"
-                value="05"
-                detail="Currently running"
-                icon={<Package size={20} />}
-                trend="100% active"
-              />
-              <StatCard
-                title="Total Content"
-                value={String(totals.pieces).padStart(2, "0")}
-                detail="Assigned deliverables"
-                icon={<Clapperboard size={20} />}
-                trend="Across 5 clients"
-              />
-              <StatCard
-                title="Completed"
-                value={String(totals.completed).padStart(2, "0")}
-                detail={`${totals.pieces - totals.completed} remaining`}
-                icon={<CheckCircle2 size={20} />}
-                trend={`${progress}% overall progress`}
-              />
+              <StatCard title="Total Clients" value={loading ? "—" : String(clients.length).padStart(2, "0")} detail="All registered clients" icon={<Users size={20} />} trend={`${totals.activeClients} active`} />
+              <StatCard title="Active Packages" value={loading ? "—" : String(clients.filter((c) => c.packageId).length).padStart(2, "0")} detail="Clients with a package" icon={<Package size={20} />} trend={`${packages.length} packages available`} />
+              <StatCard title="Total Content" value={loading ? "—" : String(totals.pieces).padStart(2, "0")} detail="Items in content tracker" icon={<Clapperboard size={20} />} trend={`${totals.remaining} remaining`} />
+              <StatCard title="Completed" value={loading ? "—" : String(totals.completed).padStart(2, "0")} detail={`${totals.remaining} remaining`} icon={<CheckCircle2 size={20} />} trend={`${totals.progress}% overall progress`} />
+            </section>
+
+            <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard title="Collected Revenue" value={loading ? "—" : money(totals.paid)} detail="Payments marked as paid" icon={<CreditCard size={20} />} trend="From payment records" />
+              <StatCard title="Pending Payments" value={loading ? "—" : money(totals.pending)} detail="Payments marked as pending" icon={<Activity size={20} />} trend="Needs follow-up" />
             </section>
 
             <section className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
               <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
-                      Overall performance
-                    </p>
-                    <h3 className="mt-2 font-display text-2xl font-semibold">
-                      Content Delivery
-                    </h3>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Overall performance</p>
+                    <h3 className="mt-2 font-display text-2xl font-semibold">Content Delivery</h3>
                   </div>
-                  <span className="rounded-full bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">
-                    December 2026
-                  </span>
+                  <span className="rounded-full bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">Live data</span>
                 </div>
-
                 <div className="mt-8 flex items-end justify-between">
                   <div>
-                    <p className="font-display text-5xl font-semibold text-[#552632]">
-                      {progress}%
-                    </p>
-                    <p className="mt-1 text-xs text-[#98747D]">
-                      Overall completion
-                    </p>
+                    <p className="font-display text-5xl font-semibold text-[#552632]">{loading ? "—" : `${totals.progress}%`}</p>
+                    <p className="mt-1 text-xs text-[#98747D]">Overall completion</p>
                   </div>
-                  <p className="text-sm text-[#70545D]">
-                    <strong className="text-[#552632]">
-                      {totals.completed}
-                    </strong>{" "}
-                    / {totals.pieces} pieces
-                  </p>
+                  <p className="text-sm text-[#70545D]"><strong className="text-[#552632]">{totals.completed}</strong> / {totals.pieces} pieces</p>
                 </div>
-
                 <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#E8DFE1]">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91] transition-all"
-                    style={{ width: `${progress}%` }}
-                  />
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91] transition-all" style={{ width: `${totals.progress}%` }} />
                 </div>
-
                 <div className="mt-5 flex flex-wrap gap-5 text-xs text-[#70545D]">
-                  <span className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#552632]" />
-                    {totals.completed} Completed
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#D9C9B9]" />
-                    {totals.pieces - totals.completed} Pending
-                  </span>
+                  <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#552632]" />{totals.completed} Completed</span>
+                  <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#D9C9B9]" />{totals.remaining} Pending</span>
                 </div>
               </div>
 
               <div className="rounded-2xl bg-gradient-to-br from-[#321923] via-[#552632] to-[#783947] p-6 text-white shadow-lg">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-[0.17em] text-white/65">
-                    Agency Snapshot
-                  </span>
+                  <span className="text-xs font-medium uppercase tracking-[0.17em] text-white/65">Agency Snapshot</span>
                   <Activity size={19} className="text-[#E6B8BF]" />
                 </div>
-                <h3 className="mt-5 font-display text-3xl font-semibold">
-                  Your agency at a glance.
-                </h3>
-                <p className="mt-2 text-sm leading-6 text-white/70">
-                  Keep track of client packages, delivery progress and ongoing
-                  work in one workspace.
-                </p>
+                <h3 className="mt-5 font-display text-3xl font-semibold">Your agency at a glance.</h3>
+                <p className="mt-2 text-sm leading-6 text-white/70">Live client, package and content information from your workspace.</p>
                 <div className="mt-7 grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-white/15 bg-white/10 p-4">
-                    <p className="text-2xl font-semibold">05</p>
-                    <p className="mt-1 text-[11px] text-white/65">
-                      Running clients
-                    </p>
+                    <p className="text-2xl font-semibold">{clients.length}</p>
+                    <p className="mt-1 text-[11px] text-white/65">Total clients</p>
                   </div>
                   <div className="rounded-xl border border-white/15 bg-white/10 p-4">
-                    <p className="text-2xl font-semibold">
-                      {totals.pieces - totals.completed}
-                    </p>
-                    <p className="mt-1 text-[11px] text-white/65">
-                      Pending pieces
-                    </p>
+                    <p className="text-2xl font-semibold">{totals.remaining}</p>
+                    <p className="mt-1 text-[11px] text-white/65">Pending pieces</p>
                   </div>
                 </div>
               </div>
@@ -488,42 +582,19 @@ function AdminDashboard() {
             <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
               <div className="flex flex-col justify-between gap-4 border-b border-[#E8DFE1] p-5 sm:flex-row sm:items-center sm:p-7">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
-                    Workspace directory
-                  </p>
-                  <h3 className="mt-1 font-display text-2xl font-semibold">
-                    Client Management
-                  </h3>
-                  <p className="mt-1 text-xs text-[#98747D]">
-                    Monitor packages and content delivery for every client.
-                  </p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Workspace directory</p>
+                  <h3 className="mt-1 font-display text-2xl font-semibold">Client Management</h3>
+                  <p className="mt-1 text-xs text-[#98747D]">Live client records from your database.</p>
                 </div>
-
                 <div className="relative w-full sm:w-64">
-                  <Search
-                    size={17}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98747D]"
-                  />
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search clients..."
-                    className="w-full rounded-xl border border-[#D9CDD1] bg-white py-3 pl-10 pr-3 text-sm outline-none focus:border-[#963E50]"
-                  />
+                  <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98747D]" />
+                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, brand, email..." className="w-full rounded-xl border border-[#D9CDD1] bg-white py-3 pl-10 pr-3 text-sm outline-none focus:border-[#963E50]" />
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2 px-5 py-4 sm:px-7">
-                {["All", "Starter", "Growth", "Pro", "Premium"].map((filter) => (
-                  <button
-                    key={filter}
-                    onClick={() => setActiveFilter(filter)}
-                    className={`rounded-full px-4 py-2 text-xs font-medium transition ${
-                      activeFilter === filter
-                        ? "bg-[#552632] text-white"
-                        : "border border-[#E1D6D9] bg-white text-[#70545D] hover:border-[#963E50]"
-                    }`}
-                  >
+                {["All", ...Array.from(new Set(clients.map((c) => c.package).filter((p) => p !== "No package")))].map((filter) => (
+                  <button key={filter} onClick={() => setActiveFilter(filter)} className={`rounded-full px-4 py-2 text-xs font-medium transition ${activeFilter === filter ? "bg-[#552632] text-white" : "border border-[#E1D6D9] bg-white text-[#70545D] hover:border-[#963E50]"}`}>
                     {filter}
                   </button>
                 ))}
@@ -538,150 +609,160 @@ function AdminDashboard() {
                       <th className="px-5 py-4 font-semibold">Content Progress</th>
                       <th className="px-5 py-4 font-semibold">Timeline</th>
                       <th className="px-5 py-4 font-semibold">Status</th>
-                      <th className="px-5 py-4 font-semibold">Action</th>
+                      <th className="px-5 py-4 font-semibold">Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EAE1E3]">
-                    {filteredClients.map((client) => {
-                      const percent = Math.round(
-                        (client.completed / client.total) * 100
-                      );
-
+                    {loading && (
+                      <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[#98747D]"><Loader2 className="mr-2 inline animate-spin" size={17} />Loading clients...</td></tr>
+                    )}
+                    {!loading && filteredClients.map((client) => {
+                      const percent = client.total ? Math.round((client.completed / client.total) * 100) : 0;
                       return (
-                        <tr
-                          key={client.id}
-                          className="transition hover:bg-[#F7F1F2]"
-                        >
+                        <tr key={client.id} className="transition hover:bg-[#F7F1F2]">
                           <td className="px-7 py-5">
                             <div className="flex items-center gap-3">
-                              <div
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-semibold text-white"
-                                style={{ backgroundColor: client.color }}
-                              >
-                                {client.initials}
-                              </div>
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#A66A78] text-xs font-semibold text-white">{initials(client.name)}</div>
                               <div>
-                                <p className="text-sm font-semibold">
-                                  {client.name}
-                                </p>
-                                <p className="mt-1 text-[11px] text-[#98747D]">
-                                  {client.brand}
-                                </p>
+                                <p className="text-sm font-semibold">{client.name}</p>
+                                <p className="mt-1 text-[11px] text-[#98747D]">{client.brand}</p>
+                                <p className="mt-1 text-[10px] text-[#98747D]">{client.email}</p>
                               </div>
                             </div>
                           </td>
-                          <td className="px-5 py-5">
-                            <span className="rounded-lg bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">
-                              {client.package}
-                            </span>
-                          </td>
+                          <td className="px-5 py-5"><span className="rounded-lg bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">{client.package}</span></td>
                           <td className="px-5 py-5">
                             <div className="w-36">
-                              <div className="mb-2 flex justify-between text-xs">
-                                <span className="font-semibold">
-                                  {percent}%
-                                </span>
-                                <span className="text-[#98747D]">
-                                  {client.completed}/{client.total}
-                                </span>
-                              </div>
-                              <div className="h-2 overflow-hidden rounded-full bg-[#E8DFE1]">
-                                <div
-                                  className="h-full rounded-full bg-[#963E50]"
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
-                              <p className="mt-1 text-[10px] text-[#98747D]">
-                                {client.total - client.completed} remaining
-                              </p>
+                              <div className="mb-2 flex justify-between text-xs"><span className="font-semibold">{percent}%</span><span className="text-[#98747D]">{client.completed}/{client.total}</span></div>
+                              <div className="h-2 overflow-hidden rounded-full bg-[#E8DFE1]"><div className="h-full rounded-full bg-[#963E50]" style={{ width: `${percent}%` }} /></div>
+                              <p className="mt-1 text-[10px] text-[#98747D]">{client.total - client.completed} remaining</p>
                             </div>
                           </td>
+                          <td className="px-5 py-5"><p className="text-xs font-medium">{client.start}</p><p className="mt-1 text-[11px] text-[#98747D]">Till {client.expiry}</p></td>
                           <td className="px-5 py-5">
-                            <p className="text-xs font-medium">{client.start}</p>
-                            <p className="mt-1 text-[11px] text-[#98747D]">
-                              Till {client.expiry}
-                            </p>
-                          </td>
-                          <td className="px-5 py-5">
-                            <span className="flex w-fit items-center gap-1.5 rounded-full bg-[#E7F0E8] px-3 py-1.5 text-[11px] font-medium text-[#416A4A]">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#579565]" />
-                              {client.status}
+                            <span className={`flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium ${client.status.toLowerCase() === "active" ? "bg-[#E7F0E8] text-[#416A4A]" : "bg-[#F0E1E3] text-[#702F40]"}`}>
+                              <span className="h-1.5 w-1.5 rounded-full bg-current" />{client.status}
                             </span>
                           </td>
                           <td className="px-5 py-5">
-                            <button
-                              className="rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-medium text-[#552632] hover:bg-[#F0E1E3]"
-                              onClick={() =>
-                                alert(
-                                  `${client.name}\nPackage: ${client.package}\nCompleted: ${client.completed}/${client.total}\nReels: ${client.reels[0]}/${client.reels[1]}\nStories: ${client.stories[0]}/${client.stories[1]}\nCarousels: ${client.carousels[0]}/${client.carousels[1]}`
-                                )
-                              }
-                            >
-                              View Details
-                            </button>
+                            <button onClick={() => alert(`${client.name}\nEmail: ${client.email}\nPhone: ${client.phone || "Not set"}\nBusiness: ${client.brand}\nPackage: ${client.package}\nPackage price: ${money(client.price)}\nContent: ${client.completed}/${client.total}\nReels: ${client.reels[0]}/${client.reels[1]}\nStories: ${client.stories[0]}/${client.stories[1]}\nCarousels: ${client.carousels[0]}/${client.carousels[1]}\nPosts: ${client.posts[0]}/${client.posts[1]}\nNotes: ${client.notes || "None"}`)} className="rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-medium text-[#552632] hover:bg-[#F0E1E3]">View Details</button>
                           </td>
                         </tr>
                       );
                     })}
-
-                    {filteredClients.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="px-5 py-12 text-center text-sm text-[#98747D]"
-                        >
-                          No matching clients found.
-                        </td>
-                      </tr>
+                    {!loading && filteredClients.length === 0 && (
+                      <tr><td colSpan={6} className="px-5 py-12 text-center text-sm text-[#98747D]">{error ? "Client data could not be loaded." : "No matching clients found. Add your first client to get started."}</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
-
               <div className="border-t border-[#E8DFE1] px-7 py-4 text-xs text-[#98747D]">
-                Showing {filteredClients.length} of {clients.length} demo clients
+                Showing {filteredClients.length} of {clients.length} database clients
               </div>
             </section>
 
             <section>
               <div className="mb-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
-                  Delivery overview
-                </p>
-                <h3 className="mt-1 font-display text-2xl font-semibold">
-                  Content Breakdown
-                </h3>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Delivery overview</p>
+                <h3 className="mt-1 font-display text-2xl font-semibold">Content Breakdown</h3>
               </div>
-
               <div className="grid gap-4 sm:grid-cols-3">
-                <ContentCard
-                  title="Reels"
-                  icon={<Instagram size={20} />}
-                  completed={21}
-                  total={38}
-                />
-                <ContentCard
-                  title="Stories"
-                  icon={<MessageCircle size={20} />}
-                  completed={8}
-                  total={16}
-                />
-                <ContentCard
-                  title="Carousels"
-                  icon={<Images size={20} />}
-                  completed={8}
-                  total={12}
-                />
+                <ContentCard title="Reels" icon={<Instagram size={20} />} completed={totals.reels[0]} total={totals.reels[1]} />
+                <ContentCard title="Stories" icon={<MessageCircle size={20} />} completed={totals.stories[0]} total={totals.stories[1]} />
+                <ContentCard title="Carousels" icon={<Images size={20} />} completed={totals.carousels[0]} total={totals.carousels[1]} />
               </div>
             </section>
 
             <footer className="flex flex-col justify-between gap-2 border-t border-[#D9CDD1] py-5 text-xs text-[#98747D] sm:flex-row">
               <p>© 2026 CollabConnect. All rights reserved.</p>
-              <p>Agency Management Workspace · Demo Version</p>
+              <p>Agency Management Workspace · Live Database</p>
             </footer>
           </div>
         </main>
       </div>
+
+      {showAddClient && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-4">
+          <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-6 shadow-2xl sm:p-8">
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#98747D]">Client onboarding</p>
+                <h3 className="mt-2 font-display text-3xl font-semibold text-[#552632]">Add New Client</h3>
+                <p className="mt-1 text-sm text-[#806B72]">Create a client record in your agency database.</p>
+              </div>
+              <button onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#E1D6D9] bg-white p-2 text-[#552632]" aria-label="Close add client form"><X size={19} /></button>
+            </div>
+
+            <form onSubmit={handleAddClient} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Client Name" value={newClient.name} required onChange={(value) => setNewClient({ ...newClient, name: value })} placeholder="Client's full name" />
+                <FormField label="Business / Brand Name" value={newClient.business_name} onChange={(value) => setNewClient({ ...newClient, business_name: value })} placeholder="Brand name" />
+                <FormField label="Email Address" value={newClient.email} required type="email" onChange={(value) => setNewClient({ ...newClient, email: value })} placeholder="client@example.com" />
+                <FormField label="Phone Number" value={newClient.phone} onChange={(value) => setNewClient({ ...newClient, phone: value })} placeholder="Phone number" />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-[#552632]">Package</label>
+                <select required value={newClient.package_id} onChange={(event) => setNewClient({ ...newClient, package_id: event.target.value })} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm text-[#321923] outline-none focus:border-[#963E50]">
+                  <option value="">Select a package</option>
+                  {packages.map((item) => <option key={item.id} value={item.id}>{item.name} — {money(Number(item.price))}</option>)}
+                </select>
+                {packages.length === 0 && <p className="mt-1 text-xs text-[#98747D]">No packages found. Add packages to Supabase first.</p>}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Start Date" value={newClient.start_date} type="date" onChange={(value) => setNewClient({ ...newClient, start_date: value })} />
+                <FormField label="Expiry Date" value={newClient.expiry_date} type="date" onChange={(value) => setNewClient({ ...newClient, expiry_date: value })} />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-[#552632]">Status</label>
+                <select value={newClient.status} onChange={(event) => setNewClient({ ...newClient, status: event.target.value })} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]">
+                  <option>Active</option><option>Pending</option><option>Paused</option><option>Completed</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-[#552632]">Notes</label>
+                <textarea value={newClient.notes} onChange={(event) => setNewClient({ ...newClient, notes: event.target.value })} rows={3} placeholder="Any additional client information..." className="w-full resize-y rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]" />
+              </div>
+
+              {formMessage && <p className="rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">{formMessage}</p>}
+
+              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#70545D]">Cancel</button>
+                <button type="submit" disabled={savingClient || packages.length === 0} className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                  {savingClient && <Loader2 size={16} className="animate-spin" />}
+                  {savingClient ? "Saving Client..." : "Save Client"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FormField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+  required = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  type?: string;
+  required?: boolean;
+}) {
+  return (
+    <div>
+      <label className="mb-2 block text-xs font-semibold text-[#552632]">{label}</label>
+      <input type={type} required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm text-[#321923] outline-none transition focus:border-[#963E50] focus:ring-2 focus:ring-[#963E50]/10" />
     </div>
   );
 }
@@ -703,18 +784,11 @@ function StatCard({
     <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-4 shadow-sm sm:p-5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-[#805E68]">{title}</p>
-        <div className="rounded-xl bg-[#F0E1E3] p-2 text-[#702F40]">
-          {icon}
-        </div>
+        <div className="rounded-xl bg-[#F0E1E3] p-2 text-[#702F40]">{icon}</div>
       </div>
-      <p className="mt-4 font-display text-3xl font-semibold text-[#552632]">
-        {value}
-      </p>
+      <p className="mt-4 break-words font-display text-2xl font-semibold text-[#552632] sm:text-3xl">{value}</p>
       <p className="mt-1 text-[11px] text-[#98747D]">{detail}</p>
-      <p className="mt-4 flex items-center gap-1 text-[10px] font-medium text-[#66836C]">
-        <ArrowUpRight size={13} />
-        {trend}
-      </p>
+      <p className="mt-4 flex items-center gap-1 text-[10px] font-medium text-[#66836C]"><ArrowUpRight size={13} />{trend}</p>
     </div>
   );
 }
@@ -730,26 +804,19 @@ function ContentCard({
   completed: number;
   total: number;
 }) {
-  const percent = Math.round((completed / total) * 100);
+  const percent = total ? Math.round((completed / total) * 100) : 0;
 
   return (
     <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-[#F0E1E3] p-3 text-[#702F40]">
-            {icon}
-          </div>
+          <div className="rounded-xl bg-[#F0E1E3] p-3 text-[#702F40]">{icon}</div>
           <h4 className="font-display text-xl font-semibold">{title}</h4>
         </div>
-        <span className="text-sm font-semibold text-[#552632]">
-          {percent}%
-        </span>
+        <span className="text-sm font-semibold text-[#552632]">{percent}%</span>
       </div>
       <div className="mt-5 h-2 overflow-hidden rounded-full bg-[#E8DFE1]">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91]"
-          style={{ width: `${percent}%` }}
-        />
+        <div className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91]" style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-3 flex justify-between text-xs text-[#98747D]">
         <span>{completed} completed</span>

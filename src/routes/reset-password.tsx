@@ -1,7 +1,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { LockKeyhole, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
+import {
+  LockKeyhole,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+} from "lucide-react";
 import { createClient } from "../lib/supabase/client";
 
 export const Route = createFileRoute("/reset-password")({
@@ -28,10 +35,20 @@ function ResetPasswordPage() {
     async function verifyRecoveryLink() {
       try {
         const params = new URLSearchParams(window.location.search);
+
+        const code = params.get("code");
         const tokenHash = params.get("token_hash");
         const type = params.get("type");
 
-        if (tokenHash && type === "recovery") {
+        // Support Supabase PKCE recovery links
+        if (code) {
+          const { error } =
+            await supabase.auth.exchangeCodeForSession(code);
+
+          if (error) throw error;
+        }
+        // Support Supabase token hash recovery links
+        else if (tokenHash && type === "recovery") {
           const { error } = await supabase.auth.verifyOtp({
             token_hash: tokenHash,
             type: "recovery",
@@ -40,10 +57,13 @@ function ResetPasswordPage() {
           if (error) throw error;
         }
 
+        // Confirm that a valid recovery session exists
         const { data, error } = await supabase.auth.getSession();
 
         if (error || !data.session) {
-          throw new Error("This password reset link is invalid or expired. Please request a new one.");
+          throw new Error(
+            "This password reset link is invalid or expired. Please request a new one."
+          );
         }
 
         if (active) {
@@ -54,11 +74,13 @@ function ResetPasswordPage() {
           setMessage(
             error instanceof Error
               ? error.message
-              : "Unable to verify the reset link."
+              : "Unable to verify the reset link. Please try again."
           );
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 
@@ -88,6 +110,15 @@ function ResetPasswordPage() {
     try {
       const supabase = createClient();
 
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !sessionData.session) {
+        throw new Error(
+          "Your reset session has expired. Please request a new reset link."
+        );
+      }
+
       const { error } = await supabase.auth.updateUser({
         password,
       });
@@ -98,9 +129,11 @@ function ResetPasswordPage() {
       setPassword("");
       setConfirmPassword("");
 
+      // Sign out after password update
       await supabase.auth.signOut();
 
-      setTimeout(() => {
+      // Redirect to login
+      window.setTimeout(() => {
         navigate({ to: "/login", replace: true });
       }, 2000);
     } catch (error) {
@@ -142,13 +175,15 @@ function ResetPasswordPage() {
         </p>
 
         {loading ? (
-          <p className="mt-10 text-[#693746]">
+          <div className="mt-10 rounded-2xl bg-[#EFE3E6] p-5 text-[#693746]">
             Verifying your reset link...
-          </p>
+          </div>
         ) : success ? (
           <div className="mt-10 rounded-2xl bg-[#EAF4EC] p-5 text-[#28643A]">
             <CheckCircle2 className="mb-3" size={30} />
-            <p className="font-semibold">Password updated successfully!</p>
+            <p className="font-semibold">
+              Password updated successfully!
+            </p>
             <p className="mt-2 text-sm">
               Redirecting you to the login page...
             </p>
@@ -156,7 +191,9 @@ function ResetPasswordPage() {
         ) : !verified ? (
           <div className="mt-10 rounded-2xl bg-[#F9E9E9] p-5 text-[#A33A3A]">
             <AlertCircle className="mb-3" size={28} />
-            <p className="font-semibold">{message}</p>
+            <p className="font-semibold">
+              {message || "Unable to verify your reset link."}
+            </p>
             <p className="mt-3 text-sm">
               Please request a fresh password reset email.
             </p>
@@ -167,8 +204,10 @@ function ResetPasswordPage() {
               <label className="mb-2 block font-semibold text-[#512A36]">
                 New Password
               </label>
+
               <div className="flex items-center rounded-2xl border border-[#DED1D5] bg-white px-4">
                 <LockKeyhole size={20} className="text-[#987D84]" />
+
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
@@ -179,13 +218,18 @@ function ResetPasswordPage() {
                   minLength={8}
                   className="w-full bg-transparent px-4 py-5 text-[#321C25] outline-none"
                 />
+
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="text-[#987D84]"
                   aria-label="Toggle password visibility"
                 >
-                  {showPassword ? <EyeOff size={21} /> : <Eye size={21} />}
+                  {showPassword ? (
+                    <EyeOff size={21} />
+                  ) : (
+                    <Eye size={21} />
+                  )}
                 </button>
               </div>
             </div>
@@ -194,8 +238,10 @@ function ResetPasswordPage() {
               <label className="mb-2 block font-semibold text-[#512A36]">
                 Confirm New Password
               </label>
+
               <div className="flex items-center rounded-2xl border border-[#DED1D5] bg-white px-4">
                 <LockKeyhole size={20} className="text-[#987D84]" />
+
                 <input
                   type={showConfirmPassword ? "text" : "password"}
                   value={confirmPassword}
@@ -206,13 +252,20 @@ function ResetPasswordPage() {
                   minLength={8}
                   className="w-full bg-transparent px-4 py-5 text-[#321C25] outline-none"
                 />
+
                 <button
                   type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  onClick={() =>
+                    setShowConfirmPassword(!showConfirmPassword)
+                  }
                   className="text-[#987D84]"
                   aria-label="Toggle confirm password visibility"
                 >
-                  {showConfirmPassword ? <EyeOff size={21} /> : <Eye size={21} />}
+                  {showConfirmPassword ? (
+                    <EyeOff size={21} />
+                  ) : (
+                    <Eye size={21} />
+                  )}
                 </button>
               </div>
             </div>
@@ -220,7 +273,7 @@ function ResetPasswordPage() {
             {message && (
               <div className="flex gap-2 rounded-xl bg-[#F9E9E9] p-4 text-sm text-[#A33A3A]">
                 <AlertCircle size={19} className="shrink-0" />
-                {message}
+                <span>{message}</span>
               </div>
             )}
 
@@ -230,6 +283,7 @@ function ResetPasswordPage() {
               className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#512A36] px-6 py-5 font-semibold text-white shadow-lg transition hover:bg-[#693746] disabled:opacity-60"
             >
               {saving ? "Updating Password..." : "Update Password"}
+
               {!saving && <ArrowRight size={21} />}
             </button>
           </form>

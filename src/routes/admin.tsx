@@ -1,7 +1,9 @@
 
 import type { ReactNode } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { getAdminSession } from "../lib/supabase/get-admin-session";
+import { createClient as createSupabaseClient } from "../lib/supabase/client";
 import {
   LayoutDashboard,
   Users,
@@ -24,9 +26,20 @@ import {
   MessageCircle,
   Activity,
   Sparkles,
+  LogOut,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
+  beforeLoad: async () => {
+    const isAdmin = await getAdminSession();
+
+    if (!isAdmin) {
+      throw redirect({
+        to: "/login",
+        replace: true,
+      });
+    }
+  },
   component: AdminDashboard,
 });
 
@@ -141,10 +154,34 @@ const navigation = [
 ];
 
 function AdminDashboard() {
+  const navigate = useNavigate();
+
   const [clients] = useState(initialClients);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+
+    try {
+      const supabase = createSupabaseClient();
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        throw error;
+      }
+
+      await navigate({
+        to: "/login",
+        replace: true,
+      });
+    } catch {
+      setLoggingOut(false);
+      alert("Logout failed. Please try again.");
+    }
+  }
 
   const totals = useMemo(() => {
     return clients.reduce(
@@ -174,7 +211,6 @@ function AdminDashboard() {
   return (
     <div className="min-h-screen bg-[#F3EFF0] text-[#321923]">
       <div className="flex min-h-screen">
-
         <aside
           className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-[#D9CDD1] bg-[#FBF8F8] transition-transform duration-300 lg:static lg:translate-x-0 ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -234,7 +270,9 @@ function AdminDashboard() {
             <div className="rounded-2xl bg-[#F0E5E7] p-4">
               <div className="mb-2 flex items-center gap-2 text-[#552632]">
                 <Sparkles size={17} />
-                <span className="text-xs font-semibold">Agency Workspace</span>
+                <span className="text-xs font-semibold">
+                  Agency Workspace
+                </span>
               </div>
               <p className="text-xs leading-5 text-[#70545D]">
                 Manage your clients and content operations from one place.
@@ -251,8 +289,25 @@ function AdminDashboard() {
               </div>
               <Settings size={18} className="text-[#98747D]" />
             </div>
+
+            <button
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="mt-4 flex w-full items-center gap-3 rounded-xl border border-[#E1D6D9] bg-white px-4 py-3 text-sm font-medium text-[#702F40] transition hover:bg-[#F0E1E3] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <LogOut size={18} />
+              {loggingOut ? "Signing out..." : "Logout"}
+            </button>
           </div>
         </aside>
+
+        {sidebarOpen && (
+          <button
+            className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar overlay"
+          />
+        )}
 
         <main className="min-w-0 flex-1">
           <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#D9CDD1] bg-[#F9F6F6]/95 px-4 backdrop-blur-md sm:px-7 lg:px-10">
@@ -296,7 +351,6 @@ function AdminDashboard() {
           </header>
 
           <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
-
             <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
@@ -494,7 +548,10 @@ function AdminDashboard() {
                       );
 
                       return (
-                        <tr key={client.id} className="transition hover:bg-[#F7F1F2]">
+                        <tr
+                          key={client.id}
+                          className="transition hover:bg-[#F7F1F2]"
+                        >
                           <td className="px-7 py-5">
                             <div className="flex items-center gap-3">
                               <div
@@ -521,7 +578,9 @@ function AdminDashboard() {
                           <td className="px-5 py-5">
                             <div className="w-36">
                               <div className="mb-2 flex justify-between text-xs">
-                                <span className="font-semibold">{percent}%</span>
+                                <span className="font-semibold">
+                                  {percent}%
+                                </span>
                                 <span className="text-[#98747D]">
                                   {client.completed}/{client.total}
                                 </span>
@@ -564,6 +623,7 @@ function AdminDashboard() {
                         </tr>
                       );
                     })}
+
                     {filteredClients.length === 0 && (
                       <tr>
                         <td

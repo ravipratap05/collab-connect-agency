@@ -162,26 +162,43 @@ export function Nav() {
             </a>
           </div>
 
-          {/* MOBILE CONTROLS */}
-          <div className="flex shrink-0 items-center gap-2 lg:hidden">
-            <ThemeToggle />
+          
+{/* MOBILE CONTROLS */}
+<div className="flex shrink-0 items-center gap-2 lg:hidden">
 
-            <button
-              type="button"
-              onClick={() => setOpen((value) => !value)}
-              aria-label={open ? "Close navigation" : "Open navigation"}
-              aria-expanded={open}
-              aria-controls="mobile-navigation"
-              className="grid size-10 place-items-center rounded-full border transition-colors hover:text-[var(--primary)]"
-              style={{
-                borderColor: "var(--border)",
-                color: "var(--text-main)",
-              }}
-            >
-              {open ? <X size={19} /> : <Menu size={19} />}
-            </button>
-          </div>
-        </div>
+  {/* ACCOUNT / LOGIN */}
+  <Link
+    to="/login"
+    aria-label="Account Login"
+    title="Account Login"
+    className="grid size-10 place-items-center rounded-full border transition-all duration-200 hover:border-[var(--primary)] hover:text-[var(--primary)]"
+    style={{
+      borderColor: "var(--border)",
+      color: "var(--text-main)",
+    }}
+  >
+    <UserRound size={19} />
+  </Link>
+
+  <ThemeToggle />
+
+  {/* MENU */}
+  <button
+    type="button"
+    onClick={() => setOpen((value) => !value)}
+    aria-label={open ? "Close navigation" : "Open navigation"}
+    aria-expanded={open}
+    aria-controls="mobile-navigation"
+    className="grid size-10 place-items-center rounded-full border transition-colors hover:text-[var(--primary)]"
+    style={{
+      borderColor: "var(--border)",
+      color: "var(--text-main)",
+    }}
+  >
+    {open ? <X size={19} /> : <Menu size={19} />}
+  </button>
+</div>
+
 
         {/* MOBILE MENU */}
         {open && (

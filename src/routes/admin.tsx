@@ -628,93 +628,135 @@ const saveClientPackageAssignment = async (
 };
 
 
-  async function handleAddClient(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormMessage("");
+  
+async function handleAddClient(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  setFormMessage("");
 
-    if (!newClient.name.trim()) {
-      return setFormMessage("Please enter the client's name.");
+  if (!newClient.name.trim()) {
+    return setFormMessage("Please enter the client's name.");
+  }
+
+  if (!newClient.email.trim()) {
+    return setFormMessage("Please enter the client's email address.");
+  }
+
+  const selected = packages.find((p) => p.id === newClient.package_id);
+
+  if (!selected) {
+    return setFormMessage("Please select a valid package.");
+  }
+
+  const originalPrice = Number(newClient.package_price);
+  const agreedPrice = Number(newClient.agreed_price);
+
+  if (
+    newClient.package_price === "" ||
+    newClient.agreed_price === "" ||
+    !Number.isFinite(originalPrice) ||
+    originalPrice < 0 ||
+    !Number.isFinite(agreedPrice) ||
+    agreedPrice < 0
+  ) {
+    return setFormMessage("Please enter valid package and agreed prices.");
+  }
+
+  if (
+    newClient.start_date &&
+    newClient.expiry_date &&
+    newClient.expiry_date < newClient.start_date
+  ) {
+    return setFormMessage("Expiry date cannot be earlier than start date.");
+  }
+
+  setSavingClient(true);
+
+  try {
+    const supabase = createSupabaseClient() as any;
+
+    const payload = {
+      name: newClient.name.trim(),
+      business_name: newClient.business_name.trim() || null,
+      email: newClient.email.trim(),
+      phone: newClient.phone.trim() || null,
+      package_id: selected.id,
+      package_price: originalPrice,
+      agreed_price: agreedPrice,
+      currency: newClient.currency,
+      discount_note: newClient.discount_note.trim() || null,
+      start_date: newClient.start_date || null,
+      expiry_date: newClient.expiry_date || null,
+      status: newClient.status,
+      notes: newClient.notes.trim() || null,
+    };
+
+    const { data, error } = await supabase
+      .from("clients")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (error) throw error;
+
+    if (!data?.id) {
+      throw new Error("Client was not returned after saving.");
     }
 
-    if (!newClient.email.trim()) {
-      return setFormMessage("Please enter the client's email address.");
-    }
+    const packageDetails = selected as PackageRecord & {
+      description?: string;
+      billing_cycle?: string;
+    };
 
-    const selected = packages.find((p) => p.id === newClient.package_id);
-
-    if (!selected) {
-      return setFormMessage("Please select a valid package.");
-    }
-
-    const originalPrice = Number(newClient.package_price);
-    const agreedPrice = Number(newClient.agreed_price);
-
-    if (
-      newClient.package_price === "" ||
-      newClient.agreed_price === "" ||
-      !Number.isFinite(originalPrice) ||
-      originalPrice < 0 ||
-      !Number.isFinite(agreedPrice) ||
-      agreedPrice < 0
-    ) {
-      return setFormMessage("Please enter valid package and agreed prices.");
-    }
-
-    if (
-      newClient.start_date &&
-      newClient.expiry_date &&
-      newClient.expiry_date < newClient.start_date
-    ) {
-      return setFormMessage("Expiry date cannot be earlier than start date.");
-    }
-
-    setSavingClient(true);
-
-    try {
-      const supabase = createSupabaseClient() as any;
-
-      const payload = {
-        name: newClient.name.trim(),
-        business_name: newClient.business_name.trim() || null,
-        email: newClient.email.trim(),
-        phone: newClient.phone.trim() || null,
+    // Automatically create the client's package snapshot.
+    const { error: snapshotError } = await supabase
+      .from("client_packages")
+      .insert({
+        client_id: data.id,
         package_id: selected.id,
-        package_price: originalPrice,
-        agreed_price: agreedPrice,
+        package_name: selected.name,
+        price: agreedPrice,
         currency: newClient.currency,
-        discount_note: newClient.discount_note.trim() || null,
+        reels_total: Number(selected.reels_total || 0),
+        posts_total: Number(selected.posts_total || 0),
+        stories_total: Number(selected.stories_total || 0),
+        carousels_total: Number(selected.carousels_total || 0),
+        scope_of_work: null,
+        description: packageDetails.description || null,
+        billing_cycle: packageDetails.billing_cycle || "monthly",
         start_date: newClient.start_date || null,
-        expiry_date: newClient.expiry_date || null,
-        status: newClient.status,
-        notes: newClient.notes.trim() || null,
-      };
+        end_date: newClient.expiry_date || null,
+        is_custom: false,
+      });
 
-      const { data, error } = await supabase
+    if (snapshotError) {
+      // Roll back the newly created client if its package snapshot fails.
+      const { error: rollbackError } = await supabase
         .from("clients")
-        .insert(payload)
-        .select("id")
-        .single();
+        .delete()
+        .eq("id", data.id);
 
-      if (error) throw error;
-
-      if (!data?.id) {
-        throw new Error("Client was not returned after saving. Please refresh and check the Clients table.");
+      if (rollbackError) {
+        console.error("Client rollback error:", rollbackError);
       }
 
-      setNewClient(emptyClient);
-      setShowAddClient(false);
-      setFormMessage("");
-
-      await loadDashboard();
-
-    } catch (err) {
-      console.error("Add client error:", err);
-      setFormMessage(getErrorMessage(err));
-
-    } finally {
-      setSavingClient(false);
+      throw snapshotError;
     }
+
+    setNewClient(emptyClient);
+    setShowAddClient(false);
+    setFormMessage("");
+
+    await loadDashboard();
+
+  } catch (err) {
+    console.error("Add client error:", err);
+    setFormMessage(getErrorMessage(err));
+
+  } finally {
+    setSavingClient(false);
   }
+}
+
 
   async function handleLogout() {
     setLoggingOut(true);

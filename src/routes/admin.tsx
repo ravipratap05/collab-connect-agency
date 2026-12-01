@@ -1,16 +1,16 @@
 
 import type { ReactNode, FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getAdminSession } from "../lib/supabase/get-admin-session";
 import { createClient as createSupabaseClient } from "../lib/supabase/client";
 import {
   LayoutDashboard, Users, Package, CalendarDays, CreditCard,
-  BarChart3, Settings, Search, Bell, Plus, ArrowUpRight,
+  BarChart3, Settings, Search, Plus, ArrowUpRight,
   CheckCircle2, ChevronDown, Menu, X, Instagram,
-  Clapperboard, Images, MessageCircle, Activity, Sparkles,
+  Clapperboard, MessageCircle, Activity, Sparkles,
   LogOut, Loader2, AlertCircle, RefreshCw, FileText,
-  Pencil, Trash2, ExternalLink, Eye,
+  Pencil, Trash2, ExternalLink,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
@@ -152,7 +152,6 @@ const emptyClient = {
 
 function formatDate(value: string | null) {
   if (!value) return "Not set";
-
   return new Date(value + "T00:00:00").toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -196,6 +195,7 @@ function getErrorMessage(err: unknown) {
 
 function AdminDashboard() {
   const navigate = useNavigate();
+  const refreshingRef = useRef(false);
 
   const [clients, setClients] = useState<ClientView[]>([]);
   const [packages, setPackages] = useState<PackageRecord[]>([]);
@@ -235,8 +235,9 @@ function AdminDashboard() {
   });
 
   async function loadDashboard() {
-    if (refreshing) return;
+    if (refreshingRef.current) return;
 
+    refreshingRef.current = true;
     setLoading(true);
     setRefreshing(true);
     setError("");
@@ -340,6 +341,7 @@ function AdminDashboard() {
       setError(getErrorMessage(err));
 
     } finally {
+      refreshingRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
@@ -518,7 +520,6 @@ function AdminDashboard() {
     }
 
     const wasEditing = Boolean(editingContentId);
-
     setSavingContent(true);
 
     try {
@@ -542,13 +543,8 @@ function AdminDashboard() {
       };
 
       const result = wasEditing
-        ? await supabase
-            .from("content_items")
-            .update(payload)
-            .eq("id", editingContentId)
-        : await supabase
-            .from("content_items")
-            .insert(payload);
+        ? await supabase.from("content_items").update(payload).eq("id", editingContentId)
+        : await supabase.from("content_items").insert(payload);
 
       if (result.error) throw result.error;
 
@@ -587,7 +583,6 @@ function AdminDashboard() {
         .eq("id", item.id);
 
       if (error) throw error;
-
       await loadDashboard();
 
     } catch (err) {
@@ -615,27 +610,11 @@ function AdminDashboard() {
   }
 
   const totals = useMemo(() => {
-    const pieces = clients.reduce(
-      (sum, client) => sum + client.total,
-      0
-    );
+    const pieces = clients.reduce((sum, client) => sum + client.total, 0);
 
     const completed = content.filter(
       (i) => i.status?.toLowerCase() === "completed"
     ).length;
-
-    const count = (type: string) => {
-      const items = content.filter(
-        (i) => i.content_type?.toLowerCase() === type
-      );
-
-      return [
-        items.filter(
-          (i) => i.status?.toLowerCase() === "completed"
-        ).length,
-        items.length,
-      ] as [number, number];
-    };
 
     const paid = payments
       .filter((p) => p.status?.toLowerCase() === "paid")
@@ -657,10 +636,13 @@ function AdminDashboard() {
       activeClients: clients.filter(
         (c) => c.status.toLowerCase() === "active"
       ).length,
-      reels: count("reel"),
-      stories: count("story"),
-      carousels: count("carousel"),
-      posts: count("post"),
+      inProgress: content.filter(
+        (i) => i.status?.toLowerCase() === "in_progress"
+      ).length,
+      pendingContent: content.filter(
+        (i) => i.status?.toLowerCase() === "pending"
+      ).length,
+      actualContent: content.length,
     };
   }, [clients, content, payments]);
 
@@ -788,6 +770,7 @@ function AdminDashboard() {
                 disabled={refreshing}
                 className="rounded-xl border border-[#E0D5D8] bg-white p-2.5 text-[#552632] disabled:opacity-50"
                 aria-label="Refresh"
+                title="Refresh dashboard"
               >
                 <RefreshCw size={18} className={refreshing ? "animate-spin" : ""} />
               </button>
@@ -803,13 +786,380 @@ function AdminDashboard() {
             </div>
           </header>
 
-          {activeSection === "Content Management" ? (
+          {/* OVERVIEW PAGE */}
+          {activeSection === "Overview" && (
+            <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
+              <section>
+                <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
+                  Agency live overview
+                </p>
+                <h2 className="font-display text-3xl font-semibold sm:text-4xl">
+                  Welcome back, Founder.
+                </h2>
+                <p className="mt-2 text-sm text-[#70545D]">
+                  Here's what's happening with your agency today.
+                </p>
+              </section>
+
+              {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
+
+              <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                <StatCard
+                  title="Total Clients"
+                  value={loading ? "—" : String(clients.length).padStart(2, "0")}
+                  detail="All registered clients"
+                  icon={<Users size={20} />}
+                  trend={`${totals.activeClients} active`}
+                />
+                <StatCard
+                  title="Active Packages"
+                  value={loading ? "—" : String(clients.filter((c) => c.packageId).length).padStart(2, "0")}
+                  detail="Clients with a package"
+                  icon={<Package size={20} />}
+                  trend={`${packages.length} packages available`}
+                />
+                <StatCard
+                  title="Total Content"
+                  value={loading ? "—" : String(totals.pieces).padStart(2, "0")}
+                  detail="Package entitlement"
+                  icon={<Clapperboard size={20} />}
+                  trend={`${totals.remaining} remaining`}
+                />
+                <StatCard
+                  title="Published"
+                  value={loading ? "—" : String(totals.completed).padStart(2, "0")}
+                  detail="Marked as published"
+                  icon={<CheckCircle2 size={20} />}
+                  trend={`${totals.progress}% overall progress`}
+                />
+                <StatCard
+                  title="Collected Revenue"
+                  value={loading ? "—" : money(totals.paid)}
+                  detail="Payments marked as paid"
+                  icon={<CreditCard size={20} />}
+                  trend="From payment records"
+                />
+                <StatCard
+                  title="Pending Payments"
+                  value={loading ? "—" : money(totals.pending)}
+                  detail="Payments marked as pending"
+                  icon={<Activity size={20} />}
+                  trend="Needs follow-up"
+                />
+              </section>
+
+              <section className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
+                        Overall performance
+                      </p>
+                      <h3 className="mt-2 font-display text-2xl font-semibold">Content Delivery</h3>
+                    </div>
+                    <span className="rounded-full bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">
+                      Live data
+                    </span>
+                  </div>
+
+                  <div className="mt-8 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="font-display text-5xl font-semibold text-[#552632]">
+                        {loading ? "—" : `${totals.progress}%`}
+                      </p>
+                      <p className="mt-1 text-xs text-[#98747D]">Overall completion</p>
+                    </div>
+                    <p className="text-sm text-[#70545D]">
+                      <strong className="text-[#552632]">{totals.completed}</strong> / {totals.pieces} pieces
+                    </p>
+                  </div>
+
+                  <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#E8DFE1]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91] transition-all"
+                      style={{ width: `${totals.progress}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    <div className="rounded-xl bg-[#F3ECEE] p-3">
+                      <p className="text-lg font-semibold text-[#552632]">{totals.completed}</p>
+                      <p className="text-[10px] text-[#98747D]">Published</p>
+                    </div>
+                    <div className="rounded-xl bg-[#F3ECEE] p-3">
+                      <p className="text-lg font-semibold text-[#552632]">{totals.inProgress}</p>
+                      <p className="text-[10px] text-[#98747D]">In Progress</p>
+                    </div>
+                    <div className="rounded-xl bg-[#F3ECEE] p-3">
+                      <p className="text-lg font-semibold text-[#552632]">{totals.pendingContent}</p>
+                      <p className="text-[10px] text-[#98747D]">Pending</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-gradient-to-br from-[#321923] via-[#552632] to-[#783947] p-6 text-white shadow-lg">
+                  <span className="text-xs font-medium uppercase tracking-[0.17em] text-white/65">
+                    Agency Snapshot
+                  </span>
+                  <h3 className="mt-5 font-display text-3xl font-semibold">
+                    Your agency at a glance.
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-white/70">
+                    Live client, package and content information from your workspace.
+                  </p>
+
+                  <div className="mt-7 grid grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+                      <p className="text-2xl font-semibold">{clients.length}</p>
+                      <p className="mt-1 text-[11px] text-white/65">Total clients</p>
+                    </div>
+                    <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+                      <p className="text-2xl font-semibold">{totals.remaining}</p>
+                      <p className="mt-1 text-[11px] text-white/65">Remaining pieces</p>
+                    </div>
+                    <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+                      <p className="text-2xl font-semibold">{totals.actualContent}</p>
+                      <p className="mt-1 text-[11px] text-white/65">Tracked content</p>
+                    </div>
+                    <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+                      <p className="text-2xl font-semibold">{totals.activeClients}</p>
+                      <p className="mt-1 text-[11px] text-white/65">Active clients</p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setActiveSection("Clients")}
+                    className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#552632] transition hover:bg-[#F0E5E7]"
+                  >
+                    Open Client Directory <ArrowUpRight size={16} />
+                  </button>
+                </div>
+              </section>
+
+              <footer className="flex flex-col justify-between gap-2 border-t border-[#D9CDD1] py-5 text-xs text-[#98747D] sm:flex-row">
+                <p>© 2026 CollabConnect. All rights reserved.</p>
+                <p>Agency Management Workspace · Live Database</p>
+              </footer>
+            </div>
+          )}
+
+          {/* CLIENTS PAGE */}
+          {activeSection === "Clients" && (
+            <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
+              <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
+                    Client workspace
+                  </p>
+                  <h2 className="font-display text-3xl font-semibold sm:text-4xl">
+                    Client Management
+                  </h2>
+                  <p className="mt-2 text-sm text-[#70545D]">
+                    Manage client records, packages, service timelines and account details.
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setFormMessage("");
+                    setNewClient(emptyClient);
+                    setShowAddClient(true);
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-medium text-white"
+                >
+                  <Plus size={17} /> Add New Client
+                </button>
+              </section>
+
+              {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
+
+              <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <MiniStat title="Total Clients" value={loading ? "—" : String(clients.length)} icon={<Users size={18} />} />
+                <MiniStat title="Active Clients" value={loading ? "—" : String(totals.activeClients)} icon={<CheckCircle2 size={18} />} />
+                <MiniStat title="Packages Assigned" value={loading ? "—" : String(clients.filter((c) => c.packageId).length)} icon={<Package size={18} />} />
+              </section>
+
+              <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
+                <div className="flex flex-col justify-between gap-4 border-b border-[#E8DFE1] p-5 sm:flex-row sm:items-center sm:p-7">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
+                      Database directory
+                    </p>
+                    <h3 className="mt-1 font-display text-2xl font-semibold">
+                      All Clients
+                    </h3>
+                    <p className="mt-1 text-xs text-[#98747D]">
+                      Search and manage your registered clients.
+                    </p>
+                  </div>
+
+                  <div className="relative w-full sm:w-72">
+                    <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98747D]" />
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search name, brand, email..."
+                      className="w-full rounded-xl border border-[#D9CDD1] bg-white py-3 pl-10 pr-3 text-sm outline-none focus:border-[#963E50]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-b border-[#E8DFE1] px-5 py-4 sm:px-7">
+                  <span className="mr-1 text-xs font-semibold text-[#98747D]">Package:</span>
+                  {[
+                    "All",
+                    ...Array.from(
+                      new Set(clients.map((c) => c.package).filter((p) => p !== "No package"))
+                    ),
+                  ].map((filter) => (
+                    <button
+                      key={filter}
+                      onClick={() => setActiveFilter(filter)}
+                      className={`rounded-full px-4 py-2 text-xs font-medium transition ${
+                        activeFilter === filter
+                          ? "bg-[#552632] text-white"
+                          : "border border-[#E1D6D9] bg-white text-[#70545D] hover:bg-[#F0E5E7]"
+                      }`}
+                    >
+                      {filter}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[900px] text-left">
+                    <thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-[0.12em] text-[#805E68]">
+                      <tr>
+                        <th className="px-7 py-4">Client</th>
+                        <th className="px-5 py-4">Package / Price</th>
+                        <th className="px-5 py-4">Content Progress</th>
+                        <th className="px-5 py-4">Timeline</th>
+                        <th className="px-5 py-4">Status</th>
+                        <th className="px-5 py-4">Details</th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-[#EAE1E3]">
+                      {loading && (
+                        <tr>
+                          <td colSpan={6} className="px-5 py-12 text-center text-sm text-[#98747D]">
+                            <Loader2 className="mr-2 inline animate-spin" size={17} />
+                            Loading clients...
+                          </td>
+                        </tr>
+                      )}
+
+                      {!loading && filteredClients.map((c) => {
+                        const pct = c.total
+                          ? Math.min(100, Math.round(c.completed / c.total * 100))
+                          : 0;
+
+                        return (
+                          <tr key={c.id} className="hover:bg-[#F7F1F2]">
+                            <td className="px-7 py-5">
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#A66A78] text-xs font-semibold text-white">
+                                  {initials(c.name)}
+                                </div>
+                                <div>
+                                  <p className="text-sm font-semibold">{c.name}</p>
+                                  <p className="mt-1 text-[11px] text-[#98747D]">{c.brand}</p>
+                                  <p className="mt-1 text-[10px] text-[#98747D]">{c.email}</p>
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="px-5 py-5">
+                              <span className="rounded-lg bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">
+                                {c.package}
+                              </span>
+                              <p className="mt-2 text-xs font-semibold">
+                                {money(c.agreedPrice, c.currency)} / month
+                              </p>
+                              {c.agreedPrice < c.price && (
+                                <p className="mt-1 text-[10px] text-[#98747D]">
+                                  Standard: {money(c.price, c.currency)}
+                                </p>
+                              )}
+                            </td>
+
+                            <td className="px-5 py-5">
+                              <div className="w-36">
+                                <div className="mb-2 flex justify-between text-xs">
+                                  <span className="font-semibold">{pct}%</span>
+                                  <span className="text-[#98747D]">{c.completed}/{c.total}</span>
+                                </div>
+                                <div className="h-2 overflow-hidden rounded-full bg-[#E8DFE1]">
+                                  <div className="h-full rounded-full bg-[#963E50]" style={{ width: `${pct}%` }} />
+                                </div>
+                                <p className="mt-1 text-[10px] text-[#98747D]">
+                                  {Math.max(0, c.total - c.completed)} remaining
+                                </p>
+                              </div>
+                            </td>
+
+                            <td className="px-5 py-5">
+                              <p className="text-xs font-medium">{c.start}</p>
+                              <p className="mt-1 text-[11px] text-[#98747D]">Till {c.expiry}</p>
+                            </td>
+
+                            <td className="px-5 py-5">
+                              <span className={`flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium ${
+                                c.status.toLowerCase() === "active"
+                                  ? "bg-[#E7F0E8] text-[#416A4A]"
+                                  : "bg-[#F0E1E3] text-[#702F40]"
+                              }`}>
+                                {c.status}
+                              </span>
+                            </td>
+
+                            <td className="px-5 py-5">
+                              <button
+                                onClick={() => setSelectedClient(c)}
+                                className="rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-medium text-[#552632] hover:bg-[#F0E1E3]"
+                              >
+                                View Details
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+
+                      {!loading && filteredClients.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-5 py-12 text-center text-sm text-[#98747D]">
+                            No matching clients found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="border-t border-[#E8DFE1] px-7 py-4 text-xs text-[#98747D]">
+                  Showing {filteredClients.length} of {clients.length} database clients
+                </div>
+              </section>
+
+              <footer className="flex flex-col justify-between gap-2 border-t border-[#D9CDD1] py-5 text-xs text-[#98747D] sm:flex-row">
+                <p>© 2026 CollabConnect. All rights reserved.</p>
+                <p>Client Management Workspace · Live Database</p>
+              </footer>
+            </div>
+          )}
+
+          {/* CONTENT MANAGEMENT */}
+          {activeSection === "Content Management" && (
             <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">Deliverables workspace</p>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
+                    Deliverables workspace
+                  </p>
                   <h2 className="font-display text-3xl font-semibold sm:text-4xl">Content Management</h2>
-                  <p className="mt-2 text-sm text-[#70545D]">Create, track, update and publish client deliverables.</p>
+                  <p className="mt-2 text-sm text-[#70545D]">
+                    Create, track, update and publish client deliverables.
+                  </p>
                 </div>
 
                 <button
@@ -825,35 +1175,12 @@ function AdminDashboard() {
 
               {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
 
-              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                <StatCard
-                  title="Total Deliverables"
-                  value={loading ? "—" : String(totals.pieces)}
-                  detail="Package entitlement"
-                  icon={<Clapperboard size={20} />}
-                  trend={`${totals.remaining} remaining`}
-                />
-                <StatCard
-                  title="Published"
-                  value={String(totals.completed)}
-                  detail="Marked as published"
-                  icon={<CheckCircle2 size={20} />}
-                  trend={`${totals.progress}% completion`}
-                />
-                <StatCard
-                  title="In Progress"
-                  value={String(content.filter((i) => i.status === "in_progress").length)}
-                  detail="Currently being worked on"
-                  icon={<Activity size={20} />}
-                  trend="Across all clients"
-                />
-                <StatCard
-                  title="Pending"
-                  value={String(content.filter((i) => i.status === "pending").length)}
-                  detail="Not started yet"
-                  icon={<CalendarDays size={20} />}
-                  trend="Needs action"
-                />
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                <StatCard title="Total Deliverables" value={loading ? "—" : String(totals.pieces)} detail="Package entitlement" icon={<Clapperboard size={20} />} trend={`${totals.remaining} remaining`} />
+                <StatCard title="Added Content" value={loading ? "—" : String(totals.actualContent)} detail="Deliverables added to tracker" icon={<FileText size={20} />} trend={`${totals.actualContent} tracked items`} />
+                <StatCard title="Published" value={String(totals.completed)} detail="Marked as published" icon={<CheckCircle2 size={20} />} trend={`${totals.progress}% completion`} />
+                <StatCard title="In Progress" value={String(totals.inProgress)} detail="Currently being worked on" icon={<Activity size={20} />} trend="Across all clients" />
+                <StatCard title="Pending" value={String(totals.pendingContent)} detail="Not started yet" icon={<CalendarDays size={20} />} trend="Needs action" />
               </div>
 
               <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
@@ -1026,11 +1353,9 @@ function AdminDashboard() {
                                 </a>
                               )}
                             </td>
-
                             <td className="px-5 py-4 text-sm">{client?.name || "Unknown client"}</td>
                             <td className="px-5 py-4 text-xs capitalize">{item.content_type === "post" ? "Static Post" : item.content_type}</td>
                             <td className="px-5 py-4 text-xs">{formatDate(item.due_date)}</td>
-
                             <td className="px-5 py-4">
                               <select
                                 value={item.status}
@@ -1042,7 +1367,6 @@ function AdminDashboard() {
                                 <option value="completed">Published</option>
                               </select>
                             </td>
-
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-2">
                                 <button
@@ -1077,257 +1401,10 @@ function AdminDashboard() {
                 </div>
               </section>
             </div>
-          ) : activeSection === "Overview" || activeSection === "Clients" ? (
-            <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
-              <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">Agency live overview</p>
-                  <h2 className="font-display text-3xl font-semibold sm:text-4xl">
-                    {activeSection === "Clients" ? "Client Management" : "Welcome back, Founder."}
-                  </h2>
-                  <p className="mt-2 text-sm text-[#70545D]">
-                    {activeSection === "Clients"
-                      ? "Manage your registered clients and their service progress."
-                      : "Here's what's happening with your agency today."}
-                  </p>
-                </div>
+          )}
 
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => void loadDashboard()}
-                    disabled={refreshing}
-                    className="flex items-center gap-2 rounded-xl border border-[#D9CDD1] bg-white px-4 py-3 text-sm font-medium text-[#552632] disabled:opacity-50"
-                  >
-                    <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
-                    {refreshing ? "Refreshing..." : "Refresh"}
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setFormMessage("");
-                      setNewClient(emptyClient);
-                      setShowAddClient(true);
-                    }}
-                    className="flex items-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-medium text-white"
-                  >
-                    <Plus size={17} /> Add New Client
-                  </button>
-                </div>
-              </section>
-
-              {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
-
-              <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                <StatCard title="Total Clients" value={loading ? "—" : String(clients.length).padStart(2, "0")} detail="All registered clients" icon={<Users size={20} />} trend={`${totals.activeClients} active`} />
-                <StatCard title="Active Packages" value={loading ? "—" : String(clients.filter((c) => c.packageId).length).padStart(2, "0")} detail="Clients with a package" icon={<Package size={20} />} trend={`${packages.length} packages available`} />
-                <StatCard title="Total Content" value={loading ? "—" : String(totals.pieces).padStart(2, "0")} detail="Package entitlement" icon={<Clapperboard size={20} />} trend={`${totals.remaining} remaining`} />
-                <StatCard title="Published" value={loading ? "—" : String(totals.completed).padStart(2, "0")} detail={`${totals.remaining} remaining`} icon={<CheckCircle2 size={20} />} trend={`${totals.progress}% overall progress`} />
-              </section>
-
-              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard title="Collected Revenue" value={loading ? "—" : money(totals.paid)} detail="Payments marked as paid" icon={<CreditCard size={20} />} trend="From payment records" />
-                <StatCard title="Pending Payments" value={loading ? "—" : money(totals.pending)} detail="Payments marked as pending" icon={<Activity size={20} />} trend="Needs follow-up" />
-              </section>
-
-              {activeSection === "Overview" && (
-                <section className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
-                  <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Overall performance</p>
-                        <h3 className="mt-2 font-display text-2xl font-semibold">Content Delivery</h3>
-                      </div>
-                      <span className="rounded-full bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">Live data</span>
-                    </div>
-
-                    <div className="mt-8 flex items-end justify-between">
-                      <div>
-                        <p className="font-display text-5xl font-semibold text-[#552632]">{loading ? "—" : `${totals.progress}%`}</p>
-                        <p className="mt-1 text-xs text-[#98747D]">Overall completion</p>
-                      </div>
-                      <p className="text-sm text-[#70545D]">
-                        <strong className="text-[#552632]">{totals.completed}</strong> / {totals.pieces} pieces
-                      </p>
-                    </div>
-
-                    <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#E8DFE1]">
-                      <div className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91]" style={{ width: `${totals.progress}%` }} />
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl bg-gradient-to-br from-[#321923] via-[#552632] to-[#783947] p-6 text-white shadow-lg">
-                    <span className="text-xs font-medium uppercase tracking-[0.17em] text-white/65">Agency Snapshot</span>
-                    <h3 className="mt-5 font-display text-3xl font-semibold">Your agency at a glance.</h3>
-                    <p className="mt-2 text-sm leading-6 text-white/70">Live client, package and content information from your workspace.</p>
-
-                    <div className="mt-7 grid grid-cols-2 gap-3">
-                      <div className="rounded-xl border border-white/15 bg-white/10 p-4">
-                        <p className="text-2xl font-semibold">{clients.length}</p>
-                        <p className="mt-1 text-[11px] text-white/65">Total clients</p>
-                      </div>
-                      <div className="rounded-xl border border-white/15 bg-white/10 p-4">
-                        <p className="text-2xl font-semibold">{totals.remaining}</p>
-                        <p className="mt-1 text-[11px] text-white/65">Pending pieces</p>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
-                <div className="flex flex-col justify-between gap-4 border-b border-[#E8DFE1] p-5 sm:flex-row sm:items-center sm:p-7">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Workspace directory</p>
-                    <h3 className="mt-1 font-display text-2xl font-semibold">Client Management</h3>
-                    <p className="mt-1 text-xs text-[#98747D]">Live client records from your database.</p>
-                  </div>
-
-                  <div className="relative w-full sm:w-64">
-                    <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98747D]" />
-                    <input
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search name, brand, email..."
-                      className="w-full rounded-xl border border-[#D9CDD1] bg-white py-3 pl-10 pr-3 text-sm outline-none focus:border-[#963E50]"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2 px-5 py-4 sm:px-7">
-                  {["All", ...Array.from(new Set(clients.map((c) => c.package).filter((p) => p !== "No package")))].map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => setActiveFilter(f)}
-                      className={`rounded-full px-4 py-2 text-xs font-medium ${activeFilter === f ? "bg-[#552632] text-white" : "border border-[#E1D6D9] bg-white text-[#70545D]"}`}
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[900px] text-left">
-                    <thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-[0.12em] text-[#805E68]">
-                      <tr>
-                        <th className="px-7 py-4">Client</th>
-                        <th className="px-5 py-4">Package / Price</th>
-                        <th className="px-5 py-4">Content Progress</th>
-                        <th className="px-5 py-4">Timeline</th>
-                        <th className="px-5 py-4">Status</th>
-                        <th className="px-5 py-4">Details</th>
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-[#EAE1E3]">
-                      {loading && (
-                        <tr>
-                          <td colSpan={6} className="px-5 py-12 text-center text-sm text-[#98747D]">
-                            <Loader2 className="mr-2 inline animate-spin" size={17} />
-                            Loading clients...
-                          </td>
-                        </tr>
-                      )}
-
-                      {!loading && filteredClients.map((c) => {
-                        const pct = c.total
-                          ? Math.min(100, Math.round(c.completed / c.total * 100))
-                          : 0;
-
-                        return (
-                          <tr key={c.id} className="hover:bg-[#F7F1F2]">
-                            <td className="px-7 py-5">
-                              <div className="flex items-center gap-3">
-                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#A66A78] text-xs font-semibold text-white">
-                                  {initials(c.name)}
-                                </div>
-                                <div>
-                                  <p className="text-sm font-semibold">{c.name}</p>
-                                  <p className="mt-1 text-[11px] text-[#98747D]">{c.brand}</p>
-                                  <p className="mt-1 text-[10px] text-[#98747D]">{c.email}</p>
-                                </div>
-                              </div>
-                            </td>
-
-                            <td className="px-5 py-5">
-                              <span className="rounded-lg bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">{c.package}</span>
-                              <p className="mt-2 text-xs font-semibold">{money(c.agreedPrice, c.currency)} / month</p>
-                              {c.agreedPrice < c.price && (
-                                <p className="mt-1 text-[10px] text-[#98747D]">Standard: {money(c.price, c.currency)}</p>
-                              )}
-                            </td>
-
-                            <td className="px-5 py-5">
-                              <div className="w-36">
-                                <div className="mb-2 flex justify-between text-xs">
-                                  <span className="font-semibold">{pct}%</span>
-                                  <span className="text-[#98747D]">{c.completed}/{c.total}</span>
-                                </div>
-                                <div className="h-2 overflow-hidden rounded-full bg-[#E8DFE1]">
-                                  <div className="h-full rounded-full bg-[#963E50]" style={{ width: `${pct}%` }} />
-                                </div>
-                                <p className="mt-1 text-[10px] text-[#98747D]">{Math.max(0, c.total - c.completed)} remaining</p>
-                              </div>
-                            </td>
-
-                            <td className="px-5 py-5">
-                              <p className="text-xs font-medium">{c.start}</p>
-                              <p className="mt-1 text-[11px] text-[#98747D]">Till {c.expiry}</p>
-                            </td>
-
-                            <td className="px-5 py-5">
-                              <span className={`flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium ${c.status.toLowerCase() === "active" ? "bg-[#E7F0E8] text-[#416A4A]" : "bg-[#F0E1E3] text-[#702F40]"}`}>
-                                {c.status}
-                              </span>
-                            </td>
-
-                            <td className="px-5 py-5">
-                              <button
-                                onClick={() => setSelectedClient(c)}
-                                className="rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-medium text-[#552632] hover:bg-[#F0E1E3]"
-                              >
-                                View Details
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-
-                      {!loading && filteredClients.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="px-5 py-12 text-center text-sm text-[#98747D]">
-                            No matching clients found.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="border-t border-[#E8DFE1] px-7 py-4 text-xs text-[#98747D]">
-                  Showing {filteredClients.length} of {clients.length} database clients
-                </div>
-              </section>
-
-              <section>
-                <div className="mb-4">
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Delivery overview</p>
-                  <h3 className="mt-1 font-display text-2xl font-semibold">Content Breakdown</h3>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <ContentCard title="Reels" icon={<Instagram size={20} />} completed={totals.reels[0]} total={totals.reels[1]} />
-                  <ContentCard title="Stories" icon={<MessageCircle size={20} />} completed={totals.stories[0]} total={totals.stories[1]} />
-                  <ContentCard title="Static Posts" icon={<FileText size={20} />} completed={totals.posts[0]} total={totals.posts[1]} />
-                  <ContentCard title="Carousels" icon={<Images size={20} />} completed={totals.carousels[0]} total={totals.carousels[1]} />
-                </div>
-              </section>
-
-              <footer className="flex flex-col justify-between gap-2 border-t border-[#D9CDD1] py-5 text-xs text-[#98747D] sm:flex-row">
-                <p>© 2026 CollabConnect. All rights reserved.</p>
-                <p>Agency Management Workspace · Live Database</p>
-              </footer>
-            </div>
-          ) : (
+          {/* OTHER SECTIONS */}
+          {!["Overview", "Clients", "Content Management"].includes(activeSection) && (
             <div className="mx-auto max-w-[1500px] p-6 sm:p-10">
               <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-8">
                 <h2 className="font-display text-3xl font-semibold text-[#552632]">{activeSection}</h2>
@@ -1338,6 +1415,7 @@ function AdminDashboard() {
         </main>
       </div>
 
+      {/* ADD CLIENT MODAL */}
       {showAddClient && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
           <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-8">
@@ -1347,7 +1425,6 @@ function AdminDashboard() {
                 <h3 className="mt-2 font-display text-3xl font-semibold text-[#552632]">Add New Client</h3>
                 <p className="mt-1 text-sm text-[#806B72]">Create a client record in your agency database.</p>
               </div>
-
               <button
                 type="button"
                 onClick={() => setShowAddClient(false)}
@@ -1414,7 +1491,6 @@ function AdminDashboard() {
                 >
                   Cancel
                 </button>
-
                 <button
                   type="submit"
                   disabled={savingClient || availablePackages.length === 0}
@@ -1429,6 +1505,7 @@ function AdminDashboard() {
         </div>
       )}
 
+      {/* CLIENT DETAILS MODAL */}
       {selectedClient && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-5">
           <div className="my-auto w-full max-w-2xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-8">
@@ -1443,7 +1520,6 @@ function AdminDashboard() {
                   <p className="text-sm text-[#98747D]">{selectedClient.brand}</p>
                 </div>
               </div>
-
               <button
                 onClick={() => setSelectedClient(null)}
                 className="rounded-xl border border-[#E1D6D9] bg-white p-2"
@@ -1472,7 +1548,6 @@ function AdminDashboard() {
 
             <div className="mt-5 rounded-xl border border-[#E1D6D9] p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#98747D]">Content progress</p>
-
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   ["Reels", selectedClient.reels],
@@ -1481,7 +1556,6 @@ function AdminDashboard() {
                   ["Carousels", selectedClient.carousels],
                 ].map(([label, val]) => {
                   const pair = val as [number, number];
-
                   return (
                     <div key={label as string} className="rounded-lg bg-[#F3ECEE] p-3">
                       <p className="text-xs text-[#805E68]">{label as string}</p>
@@ -1491,7 +1565,6 @@ function AdminDashboard() {
                   );
                 })}
               </div>
-
               <p className="mt-3 text-sm text-[#70545D]">
                 {selectedClient.completed} published out of {selectedClient.total} package deliverables
               </p>
@@ -1521,6 +1594,7 @@ function AdminDashboard() {
         </div>
       )}
 
+      {/* DELETE CONTENT CONFIRMATION */}
       {deleteContentId && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[#FBF9F9] p-6 shadow-2xl">
@@ -1528,7 +1602,6 @@ function AdminDashboard() {
             <p className="mt-2 text-sm text-[#70545D]">
               This will permanently remove this content item from the tracker.
             </p>
-
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={() => setDeleteContentId(null)}
@@ -1536,7 +1609,6 @@ function AdminDashboard() {
               >
                 Cancel
               </button>
-
               <button
                 onClick={() => void deleteContent(deleteContentId)}
                 className="rounded-xl bg-[#8B3045] px-4 py-2 text-sm font-semibold text-white"
@@ -1571,7 +1643,6 @@ function FormField({
       <label className="mb-2 block text-xs font-semibold text-[#552632]">
         {label}
       </label>
-
       <input
         type={type}
         required={required}
@@ -1610,7 +1681,6 @@ function SelectField({
       <label className="mb-2 block text-xs font-semibold text-[#552632]">
         {label}
       </label>
-
       <select
         required={required}
         value={value}
@@ -1639,7 +1709,6 @@ function TextAreaField({
       <label className="mb-2 block text-xs font-semibold text-[#552632]">
         {label}
       </label>
-
       <textarea
         rows={3}
         value={value}
@@ -1664,7 +1733,6 @@ function ErrorBanner({
         <AlertCircle size={19} className="mt-0.5 shrink-0" />
         <span>{message}</span>
       </div>
-
       <button onClick={onRetry} className="font-semibold underline">
         Try again
       </button>
@@ -1691,13 +1759,10 @@ function StatCard({
         <p className="text-xs font-medium text-[#805E68]">{title}</p>
         <div className="rounded-xl bg-[#F0E1E3] p-2 text-[#702F40]">{icon}</div>
       </div>
-
       <p className="mt-4 break-words font-display text-2xl font-semibold text-[#552632] sm:text-3xl">
         {value}
       </p>
-
       <p className="mt-1 text-[11px] text-[#98747D]">{detail}</p>
-
       <p className="mt-4 flex items-center gap-1 text-[10px] font-medium text-[#66836C]">
         <ArrowUpRight size={13} />
         {trend}
@@ -1706,46 +1771,21 @@ function StatCard({
   );
 }
 
-function ContentCard({
+function MiniStat({
   title,
+  value,
   icon,
-  completed,
-  total,
 }: {
   title: string;
+  value: string;
   icon: ReactNode;
-  completed: number;
-  total: number;
 }) {
-  const percent = total
-    ? Math.min(100, Math.round(completed / total * 100))
-    : 0;
-
   return (
-    <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-[#F0E1E3] p-3 text-[#702F40]">
-            {icon}
-          </div>
-          <h4 className="font-display text-xl font-semibold">{title}</h4>
-        </div>
-
-        <span className="text-sm font-semibold text-[#552632]">
-          {percent}%
-        </span>
-      </div>
-
-      <div className="mt-5 h-2 overflow-hidden rounded-full bg-[#E8DFE1]">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-[#552632] to-[#C78F91]"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-
-      <div className="mt-3 flex justify-between text-xs text-[#98747D]">
-        <span>{completed} published</span>
-        <span>{Math.max(0, total - completed)} remaining</span>
+    <div className="flex items-center gap-3 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-4 shadow-sm">
+      <div className="rounded-xl bg-[#F0E1E3] p-3 text-[#702F40]">{icon}</div>
+      <div className="min-w-0">
+        <p className="text-xl font-semibold text-[#552632]">{value}</p>
+        <p className="text-[11px] text-[#98747D]">{title}</p>
       </div>
     </div>
   );

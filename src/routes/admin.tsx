@@ -344,10 +344,29 @@ function AdminDashboard() {
       setShowAddClient(false);
       setFormMessage("");
       await loadDashboard();
-    } catch (err) {
-      console.error("Add client error:", err);
-      setFormMessage(err instanceof Error ? err.message : "Unable to add client.");
-    } finally {
+    } } catch (err: unknown) {
+  console.error("Add client error:", err);
+
+  if (typeof err === "object" && err !== null) {
+    const dbError = err as {
+      message?: string;
+      details?: string;
+      hint?: string;
+      code?: string;
+    };
+
+    setFormMessage(
+      [
+        dbError.message,
+        dbError.details,
+        dbError.hint,
+        dbError.code ? `Error code: ${dbError.code}` : "",
+      ].filter(Boolean).join(" | ") || "Unknown database error."
+    );
+  } else {
+    setFormMessage(String(err));
+  }
+} finally {
       setSavingClient(false);
     }
   }

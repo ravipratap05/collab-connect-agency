@@ -1,5 +1,4 @@
 
-
 import type { ReactNode, FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -46,7 +45,7 @@ type ClientRecord = {
   notes: string | null;
   package_price: number | null;
   agreed_price: number | null;
-  currency: string;
+  currency: string | null;
   discount_note: string | null;
 };
 
@@ -137,6 +136,26 @@ function money(value: number, currency = "INR") {
   }).format(value || 0);
 }
 
+function getErrorMessage(err: unknown) {
+  if (typeof err === "object" && err !== null) {
+    const dbError = err as {
+      message?: string;
+      details?: string;
+      hint?: string;
+      code?: string;
+    };
+
+    return [
+      dbError.message,
+      dbError.details,
+      dbError.hint,
+      dbError.code ? `Error code: ${dbError.code}` : "",
+    ].filter(Boolean).join(" | ") || "Unknown database error.";
+  }
+
+  return String(err || "Unknown error.");
+}
+
 function AdminDashboard() {
   const navigate = useNavigate();
 
@@ -156,12 +175,12 @@ function AdminDashboard() {
   const [newClient, setNewClient] = useState(emptyClient);
 
   const availablePackages = packages.filter((item) => {
-  const market = String(item.market).trim().toLowerCase();
+    const market = String(item.market || "").trim().toLowerCase();
 
-  return newClient.market === "IN"
-    ? market === "in" || market === "india"
-    : market === "international";
-});
+    return newClient.market === "IN"
+      ? market === "in" || market === "india"
+      : market === "international";
+  });
 
   async function loadDashboard() {
     setLoading(true);
@@ -235,7 +254,11 @@ function AdminDashboard() {
           package: assignedPackage?.name || "No package",
           packageId: client.package_id || "",
           price: Number(client.package_price ?? assignedPackage?.price ?? 0),
-          agreedPrice: Number(client.agreed_price ?? client.package_price ?? assignedPackage?.price ?? 0),
+          agreedPrice: Number(
+            client.agreed_price ??
+            client.package_price ??
+            assignedPackage?.price ?? 0
+          ),
           currency: client.currency || assignedPackage?.currency || "INR",
           start: formatDate(client.start_date),
           expiry: formatDate(client.expiry_date),
@@ -259,7 +282,7 @@ function AdminDashboard() {
       setPayments(paymentRows);
     } catch (err) {
       console.error("Dashboard loading error:", err);
-      setError(err instanceof Error ? err.message : "Unable to load dashboard data.");
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -293,7 +316,19 @@ function AdminDashboard() {
     event.preventDefault();
     setFormMessage("");
 
-    const selected = packages.find((item) => item.id === newClient.package_id);
+    if (!newClient.name.trim()) {
+      setFormMessage("Please enter the client's name.");
+      return;
+    }
+
+    if (!newClient.email.trim()) {
+      setFormMessage("Please enter the client's email address.");
+      return;
+    }
+
+    const selected = packages.find(
+      (item) => item.id === newClient.package_id
+    );
 
     if (!selected) {
       setFormMessage("Please select a valid package.");
@@ -303,14 +338,23 @@ function AdminDashboard() {
     const originalPrice = Number(newClient.package_price);
     const agreedPrice = Number(newClient.agreed_price);
 
-    if (!Number.isFinite(originalPrice) || originalPrice < 0 ||
-        !Number.isFinite(agreedPrice) || agreedPrice < 0) {
+    if (
+      newClient.package_price === "" ||
+      newClient.agreed_price === "" ||
+      !Number.isFinite(originalPrice) ||
+      originalPrice < 0 ||
+      !Number.isFinite(agreedPrice) ||
+      agreedPrice < 0
+    ) {
       setFormMessage("Please enter valid package and agreed prices.");
       return;
     }
 
-    if (newClient.start_date && newClient.expiry_date &&
-        newClient.expiry_date < newClient.start_date) {
+    if (
+      newClient.start_date &&
+      newClient.expiry_date &&
+      newClient.expiry_date < newClient.start_date
+    ) {
       setFormMessage("Expiry date cannot be earlier than start date.");
       return;
     }
@@ -320,53 +364,41 @@ function AdminDashboard() {
     try {
       const supabase = createSupabaseClient() as any;
 
-      const { error: insertError } = await supabase
+      const clientData = {
+        name: newClient.name.trim(),
+        business_name: newClient.business_name.trim() || null,
+        email: newClient.email.trim(),
+        phone: newClient.phone.trim() || null,
+        package_id: selected.id,
+        package_price: originalPrice,
+        agreed_price: agreedPrice,
+        currency: newClient.currency,
+        discount_note: newClient.discount_note.trim() || null,
+        start_date: newClient.start_date || null,
+        expiry_date: newClient.expiry_date || null,
+        status: newClient.status,
+        notes: newClient.notes.trim() || null,
+      };
+
+      const { data, error: insertError } = await supabase
         .from("clients")
-        .insert({
-          name: newClient.name.trim(),
-          business_name: newClient.business_name.trim() || null,
-          email: newClient.email.trim(),
-          phone: newClient.phone.trim() || null,
-          package_id: selected.id,
-          package_price: originalPrice,
-          agreed_price: agreedPrice,
-          currency: newClient.currency,
-          discount_note: newClient.discount_note.trim() || null,
-          start_date: newClient.start_date || null,
-          expiry_date: newClient.expiry_date || null,
-          status: newClient.status,
-          notes: newClient.notes.trim() || null,
-        });
+        .insert(clientData)
+        .select("id")
+        .single();
 
       if (insertError) throw insertError;
+      if (!data?.id) {
+        throw new Error("Client was not returned after saving. Please refresh and check the Clients table.");
+      }
 
       setNewClient(emptyClient);
-      setShowAddClient(false);
       setFormMessage("");
+      setShowAddClient(false);
       await loadDashboard();
-    } } catch (err: unknown) {
-  console.error("Add client error:", err);
-
-  if (typeof err === "object" && err !== null) {
-    const dbError = err as {
-      message?: string;
-      details?: string;
-      hint?: string;
-      code?: string;
-    };
-
-    setFormMessage(
-      [
-        dbError.message,
-        dbError.details,
-        dbError.hint,
-        dbError.code ? `Error code: ${dbError.code}` : "",
-      ].filter(Boolean).join(" | ") || "Unknown database error."
-    );
-  } else {
-    setFormMessage(String(err));
-  }
-} finally {
+    } catch (err: unknown) {
+      console.error("Add client error:", err);
+      setFormMessage(getErrorMessage(err));
+    } finally {
       setSavingClient(false);
     }
   }
@@ -584,63 +616,63 @@ function AdminDashboard() {
       </div>
 
       {showAddClient && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-4">
-          <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-6 shadow-2xl sm:p-8">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
+          <div className="my-auto w-full min-w-0 max-w-xl overflow-x-hidden rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-8">
             <div className="mb-6 flex items-start justify-between gap-4">
               <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#98747D]">Client onboarding</p><h3 className="mt-2 font-display text-3xl font-semibold text-[#552632]">Add New Client</h3><p className="mt-1 text-sm text-[#806B72]">Create a client record in your agency database.</p></div>
               <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#E1D6D9] bg-white p-2 text-[#552632]" aria-label="Close add client form"><X size={19} /></button>
             </div>
 
-            <form onSubmit={handleAddClient} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={handleAddClient} className="w-full min-w-0 space-y-4">
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField label="Client Name" value={newClient.name} required onChange={(value) => setNewClient({ ...newClient, name: value })} placeholder="Client's full name" />
                 <FormField label="Business / Brand Name" value={newClient.business_name} onChange={(value) => setNewClient({ ...newClient, business_name: value })} placeholder="Brand name" />
                 <FormField label="Email Address" value={newClient.email} required type="email" onChange={(value) => setNewClient({ ...newClient, email: value })} placeholder="client@example.com" />
                 <FormField label="Phone Number" value={newClient.phone} onChange={(value) => setNewClient({ ...newClient, phone: value })} placeholder="Phone number" />
               </div>
 
-              <div>
+              <div className="w-full min-w-0">
                 <label className="mb-2 block text-xs font-semibold text-[#552632]">Market</label>
-                <select value={newClient.market} onChange={(event) => handleMarketChange(event.target.value)} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]">
+                <select value={newClient.market} onChange={(event) => handleMarketChange(event.target.value)} className="block w-full min-w-0 max-w-full box-border rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]">
                   <option value="IN">India (INR ₹)</option>
                   <option value="International">International (USD $)</option>
                 </select>
               </div>
 
-              <div>
+              <div className="w-full min-w-0">
                 <label className="mb-2 block text-xs font-semibold text-[#552632]">Package</label>
-                <select required value={newClient.package_id} onChange={(event) => handlePackageChange(event.target.value)} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm text-[#321923] outline-none focus:border-[#963E50]">
+                <select required value={newClient.package_id} onChange={(event) => handlePackageChange(event.target.value)} className="block w-full min-w-0 max-w-full box-border rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm text-[#321923] outline-none focus:border-[#963E50]">
                   <option value="">Select a package</option>
                   {availablePackages.map((item) => <option key={item.id} value={item.id}>{item.name} — {money(Number(item.price), item.currency)}</option>)}
                 </select>
                 {availablePackages.length === 0 && <p className="mt-1 text-xs text-[#98747D]">No packages found for this market.</p>}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField label={`Original Package Price (${newClient.currency})`} value={newClient.package_price} required type="number" onChange={(value) => setNewClient({ ...newClient, package_price: value })} placeholder="Original price" />
                 <FormField label={`Agreed Monthly Price (${newClient.currency})`} value={newClient.agreed_price} required type="number" onChange={(value) => setNewClient({ ...newClient, agreed_price: value })} placeholder="Final agreed price" />
               </div>
 
               <FormField label="Discount / Special Pricing Note" value={newClient.discount_note} onChange={(value) => setNewClient({ ...newClient, discount_note: value })} placeholder="Example: Special discount – ₹4,500/month" />
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField label="Service Start Date" value={newClient.start_date} type="date" onChange={(value) => setNewClient({ ...newClient, start_date: value })} />
                 <FormField label="Service Expiry Date" value={newClient.expiry_date} type="date" onChange={(value) => setNewClient({ ...newClient, expiry_date: value })} />
               </div>
 
-              <div>
+              <div className="w-full min-w-0">
                 <label className="mb-2 block text-xs font-semibold text-[#552632]">Status</label>
-                <select value={newClient.status} onChange={(event) => setNewClient({ ...newClient, status: event.target.value })} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]">
+                <select value={newClient.status} onChange={(event) => setNewClient({ ...newClient, status: event.target.value })} className="block w-full min-w-0 max-w-full box-border rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]">
                   <option>Active</option><option>Pending</option><option>Paused</option><option>Completed</option>
                 </select>
               </div>
 
-              <div>
+              <div className="w-full min-w-0">
                 <label className="mb-2 block text-xs font-semibold text-[#552632]">Additional Notes</label>
-                <textarea value={newClient.notes} onChange={(event) => setNewClient({ ...newClient, notes: event.target.value })} rows={3} placeholder="Payment terms, onboarding details or other notes..." className="w-full resize-y rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]" />
+                <textarea value={newClient.notes} onChange={(event) => setNewClient({ ...newClient, notes: event.target.value })} rows={3} placeholder="Payment terms, onboarding details or other notes..." className="block w-full min-w-0 max-w-full box-border resize-y rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm outline-none focus:border-[#963E50]" />
               </div>
 
-              {formMessage && <p role="alert" className="rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">{formMessage}</p>}
+              {formMessage && <p role="alert" className="break-words rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">{formMessage}</p>}
 
               <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
                 <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#70545D]">Cancel</button>
@@ -657,7 +689,6 @@ function AdminDashboard() {
   );
 }
 
-
 function FormField({
   label, value, onChange, placeholder, type = "text", required = false,
 }: {
@@ -670,9 +701,7 @@ function FormField({
 }) {
   return (
     <div className="w-full min-w-0">
-      <label className="mb-2 block text-xs font-semibold text-[#552632]">
-        {label}
-      </label>
+      <label className="mb-2 block text-xs font-semibold text-[#552632]">{label}</label>
       <input
         type={type}
         required={required}
@@ -686,7 +715,6 @@ function FormField({
     </div>
   );
 }
-
 
 function StatCard({
   title, value, detail, icon, trend,

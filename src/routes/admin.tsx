@@ -296,7 +296,7 @@ const [assignment, setAssignment] = useState({
     try {
       const supabase = createSupabaseClient() as any;
 
-      const [cr, pr, ir, payr] = await Promise.all([
+      const [cr, pr, ir, payr, cpr] = await Promise.all([
         supabase.from("clients").select(
           "id,name,email,phone,package_id,start_date,expiry_date,status,business_name,notes,package_price,agreed_price,currency,discount_note"
         ).order("created_at", { ascending: false }),
@@ -316,7 +316,7 @@ supabase.from("client_packages").select("*")
 
       ]);
 
-      const firstError = cr.error || pr.error || ir.error || payr.error;
+      const firstError = cr.error || pr.error || ir.error || payr.error || cpr.error;
       if (firstError) throw firstError;
 
       const clientRows = (cr.data ?? []) as ClientRecord[];

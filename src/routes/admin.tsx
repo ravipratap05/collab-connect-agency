@@ -1,4 +1,5 @@
 
+import type { ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import {
@@ -13,10 +14,7 @@ import {
   Bell,
   Plus,
   ArrowUpRight,
-  ArrowDownRight,
   CheckCircle2,
-  Clock3,
-  CircleUserRound,
   ChevronDown,
   Menu,
   X,
@@ -24,7 +22,6 @@ import {
   Clapperboard,
   Images,
   MessageCircle,
-  LogOut,
   Activity,
   Sparkles,
 } from "lucide-react";
@@ -178,7 +175,6 @@ function AdminDashboard() {
     <div className="min-h-screen bg-[#F3EFF0] text-[#321923]">
       <div className="flex min-h-screen">
 
-        {/* Sidebar */}
         <aside
           className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-[#D9CDD1] bg-[#FBF8F8] transition-transform duration-300 lg:static lg:translate-x-0 ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -258,10 +254,7 @@ function AdminDashboard() {
           </div>
         </aside>
 
-        {/* Main */}
         <main className="min-w-0 flex-1">
-
-          {/* Topbar */}
           <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-[#D9CDD1] bg-[#F9F6F6]/95 px-4 backdrop-blur-md sm:px-7 lg:px-10">
             <div className="flex items-center gap-3">
               <button
@@ -304,7 +297,6 @@ function AdminDashboard() {
 
           <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
 
-            {/* Welcome */}
             <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
@@ -323,7 +315,6 @@ function AdminDashboard() {
               </button>
             </section>
 
-            {/* Statistics */}
             <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <StatCard
                 title="Total Clients"
@@ -355,7 +346,6 @@ function AdminDashboard() {
               />
             </section>
 
-            {/* Progress */}
             <section className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
               <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
                 <div className="flex items-center justify-between gap-3">
@@ -441,7 +431,6 @@ function AdminDashboard() {
               </div>
             </section>
 
-            {/* Client Management */}
             <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
               <div className="flex flex-col justify-between gap-4 border-b border-[#E8DFE1] p-5 sm:flex-row sm:items-center sm:p-7">
                 <div>
@@ -594,7 +583,6 @@ function AdminDashboard() {
               </div>
             </section>
 
-            {/* Content Breakdown */}
             <section>
               <div className="mb-4">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
@@ -627,12 +615,10 @@ function AdminDashboard() {
               </div>
             </section>
 
-            {/* Footer */}
             <footer className="flex flex-col justify-between gap-2 border-t border-[#D9CDD1] py-5 text-xs text-[#98747D] sm:flex-row">
               <p>© 2026 CollabConnect. All rights reserved.</p>
               <p>Agency Management Workspace · Demo Version</p>
             </footer>
-
           </div>
         </main>
       </div>
@@ -650,7 +636,7 @@ function StatCard({
   title: string;
   value: string;
   detail: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   trend: string;
 }) {
   return (
@@ -680,7 +666,7 @@ function ContentCard({
   total,
 }: {
   title: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   completed: number;
   total: number;
 }) {

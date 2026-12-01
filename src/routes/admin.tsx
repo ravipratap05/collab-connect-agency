@@ -637,6 +637,7 @@ function AdminDashboard() {
   );
 }
 
+
 function FormField({
   label, value, onChange, placeholder, type = "text", required = false,
 }: {
@@ -648,12 +649,24 @@ function FormField({
   required?: boolean;
 }) {
   return (
-    <div>
-      <label className="mb-2 block text-xs font-semibold text-[#552632]">{label}</label>
-      <input type={type} required={required} min={type === "number" ? 0 : undefined} step={type === "number" ? "0.01" : undefined} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="w-full rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm text-[#321923] outline-none transition focus:border-[#963E50] focus:ring-2 focus:ring-[#963E50]/10" />
+    <div className="w-full min-w-0">
+      <label className="mb-2 block text-xs font-semibold text-[#552632]">
+        {label}
+      </label>
+      <input
+        type={type}
+        required={required}
+        min={type === "number" ? 0 : undefined}
+        step={type === "number" ? "0.01" : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        className="block w-full min-w-0 max-w-full box-border appearance-none rounded-xl border border-[#DED1D5] bg-white px-4 py-3 text-sm text-[#321923] outline-none transition focus:border-[#963E50] focus:ring-2 focus:ring-[#963E50]/10"
+      />
     </div>
   );
 }
+
 
 function StatCard({
   title, value, detail, icon, trend,

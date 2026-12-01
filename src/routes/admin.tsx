@@ -429,6 +429,204 @@ setClientPackages(clientPackageRows);
       currency: selected?.currency || prev.currency,
     }));
   }
+  
+const handleAssignmentPackageChange = (packageId: string) => {
+  const selectedPackage = packages.find((pkg) => pkg.id === packageId);
+
+  if (!selectedPackage) {
+    setAssignment((prev) => ({
+      ...prev,
+      package_id: "",
+    }));
+    return;
+  }
+
+  const packageDetails = selectedPackage as PackageRecord & {
+    description?: string;
+    billing_cycle?: string;
+  };
+
+  setAssignment((prev) => ({
+    ...prev,
+    package_id: selectedPackage.id,
+    package_name: selectedPackage.name,
+    price: String(selectedPackage.price ?? 0),
+    currency: selectedPackage.currency || "INR",
+    reels_total: String(selectedPackage.reels_total ?? 0),
+    posts_total: String(selectedPackage.posts_total ?? 0),
+    stories_total: String(selectedPackage.stories_total ?? 0),
+    carousels_total: String(selectedPackage.carousels_total ?? 0),
+    description: packageDetails.description || "",
+    billing_cycle: packageDetails.billing_cycle || "monthly",
+  }));
+};
+
+const saveClientPackageAssignment = async (
+  event: FormEvent<HTMLFormElement>
+) => {
+  event.preventDefault();
+
+  setPackageMessage("");
+
+  if (!assignment.client_id) {
+    setPackageMessage("Please select a client.");
+    return;
+  }
+
+  const isExistingPackage = assignment.package_type === "existing";
+
+  const selectedPackage = isExistingPackage
+    ? packages.find((pkg) => pkg.id === assignment.package_id)
+    : null;
+
+  if (isExistingPackage && !selectedPackage) {
+    setPackageMessage("Please select a valid package.");
+    return;
+  }
+
+  if (!assignment.package_name.trim()) {
+    setPackageMessage("Package name is required.");
+    return;
+  }
+
+  const agreedPrice = Number(assignment.price);
+
+  if (!Number.isFinite(agreedPrice) || agreedPrice < 0) {
+    setPackageMessage("Please enter a valid package price.");
+    return;
+  }
+
+  const reels = Number(assignment.reels_total);
+  const posts = Number(assignment.posts_total);
+  const stories = Number(assignment.stories_total);
+  const carousels = Number(assignment.carousels_total);
+
+  const quantities = [reels, posts, stories, carousels];
+
+  if (
+    quantities.some(
+      (value) => !Number.isInteger(value) || value < 0
+    )
+  ) {
+    setPackageMessage("Deliverable quantities must be valid non-negative numbers.");
+    return;
+  }
+
+  if (
+    assignment.start_date &&
+    assignment.end_date &&
+    assignment.end_date < assignment.start_date
+  ) {
+    setPackageMessage("End date cannot be before start date.");
+    return;
+  }
+
+  const selectedClient = clients.find(
+    (client) => client.id === assignment.client_id
+  );
+
+  if (!selectedClient) {
+    setPackageMessage("Selected client was not found.");
+    return;
+  }
+
+  const originalPrice = selectedPackage
+    ? Number(selectedPackage.price ?? 0)
+    : agreedPrice;
+
+  const packagePayload = {
+    client_id: assignment.client_id,
+    package_id: selectedPackage?.id ?? null,
+    package_name: assignment.package_name.trim(),
+    price: agreedPrice,
+    currency: assignment.currency,
+    reels_total: reels,
+    posts_total: posts,
+    stories_total: stories,
+    carousels_total: carousels,
+    scope_of_work: assignment.scope_of_work.trim() || null,
+    description: assignment.description.trim() || null,
+    billing_cycle: assignment.billing_cycle || "monthly",
+    start_date: assignment.start_date || null,
+    end_date: assignment.end_date || null,
+    is_custom: !isExistingPackage,
+  };
+
+  setAssigningPackage(true);
+
+  let insertedPackageId: string | null = null;
+
+  try {
+    // First save the package snapshot.
+    const { data: savedPackage, error: packageError } = await supabase
+      .from("client_packages")
+      .insert(packagePayload)
+      .select("id")
+      .single();
+
+    if (packageError) {
+      throw packageError;
+    }
+
+    insertedPackageId = savedPackage.id;
+
+    // Then update the client's current package details.
+    const { error: clientError } = await supabase
+      .from("clients")
+      .update({
+        package_id: selectedPackage?.id ?? null,
+        package_price: originalPrice,
+        agreed_price: agreedPrice,
+        currency: assignment.currency,
+        start_date: assignment.start_date || null,
+        expiry_date: assignment.end_date || null,
+      })
+      .eq("id", assignment.client_id);
+
+    if (clientError) {
+      // Best-effort rollback if updating the client fails.
+      await supabase
+        .from("client_packages")
+        .delete()
+        .eq("id", insertedPackageId);
+
+      insertedPackageId = null;
+      throw clientError;
+    }
+
+    setPackageMessage("Package assigned successfully!");
+
+    await loadDashboard();
+
+    setShowAssignPackage(false);
+
+    setAssignment({
+      client_id: "",
+      package_type: "existing",
+      package_id: "",
+      package_name: "Custom Package",
+      price: "",
+      currency: "INR",
+      reels_total: "0",
+      posts_total: "0",
+      stories_total: "0",
+      carousels_total: "0",
+      scope_of_work: "",
+      description: "",
+      billing_cycle: "monthly",
+      start_date: "",
+      end_date: "",
+    });
+  } catch (error: any) {
+    console.error("Package assignment error:", error);
+    setPackageMessage(
+      error?.message || "Unable to assign package. Please try again."
+    );
+  } finally {
+    setAssigningPackage(false);
+  }
+};
+
 
   async function handleAddClient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

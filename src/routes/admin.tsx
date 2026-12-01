@@ -154,9 +154,13 @@ function AdminDashboard() {
   const [formMessage, setFormMessage] = useState("");
   const [newClient, setNewClient] = useState(emptyClient);
 
-  const availablePackages = packages.filter(
-    (item) => item.market === newClient.market
-  );
+  const availablePackages = packages.filter((item) => {
+  const market = String(item.market).trim().toLowerCase();
+
+  return newClient.market === "IN"
+    ? market === "in" || market === "india"
+    : market === "international";
+});
 
   async function loadDashboard() {
     setLoading(true);

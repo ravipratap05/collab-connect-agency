@@ -32,6 +32,27 @@ type PackageRecord = {
   currency: string;
 };
 
+type ClientPackageRecord = {
+  id: string;
+  client_id: string;
+  package_id: string | null;
+  package_name: string;
+  price: number;
+  currency: string;
+  reels_total: number;
+  posts_total: number;
+  stories_total: number;
+  carousels_total: number;
+  scope_of_work: string | null;
+  description: string | null;
+  billing_cycle: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_custom: boolean;
+  created_at: string;
+};
+
+
 type ClientRecord = {
   id: string;
   name: string;
@@ -198,6 +219,31 @@ function AdminDashboard() {
 
   const [clients, setClients] = useState<ClientView[]>([]);
   const [packages, setPackages] = useState<PackageRecord[]>([]);
+  
+const [clientPackages, setClientPackages] = useState<ClientPackageRecord[]>([]);
+
+const [showAssignPackage, setShowAssignPackage] = useState(false);
+const [assigningPackage, setAssigningPackage] = useState(false);
+const [packageMessage, setPackageMessage] = useState("");
+
+const [assignment, setAssignment] = useState({
+  client_id: "",
+  package_type: "existing",
+  package_id: "",
+  package_name: "Custom Package",
+  price: "",
+  currency: "INR",
+  reels_total: "0",
+  posts_total: "0",
+  stories_total: "0",
+  carousels_total: "0",
+  scope_of_work: "",
+  description: "",
+  billing_cycle: "monthly",
+  start_date: "",
+  end_date: "",
+});
+
   const [content, setContent] = useState<ContentRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
 
@@ -264,6 +310,10 @@ function AdminDashboard() {
         ).order("created_at", { ascending: false }),
 
         supabase.from("payments").select("id,client_id,amount,status"),
+        
+supabase.from("client_packages").select("*")
+  .order("created_at", { ascending: false }),
+
       ]);
 
       const firstError = cr.error || pr.error || ir.error || payr.error;
@@ -273,6 +323,9 @@ function AdminDashboard() {
       const packageRows = (pr.data ?? []) as PackageRecord[];
       const contentRows = (ir.data ?? []) as ContentRecord[];
       const paymentRows = (payr.data ?? []) as PaymentRecord[];
+      const clientPackageRows = (cpr.data ?? []) as ClientPackageRecord[];
+
+setClientPackages(clientPackageRows);
 
       const packageMap = new Map(packageRows.map((p) => [p.id, p]));
       const byClient = new Map<string, ContentRecord[]>();

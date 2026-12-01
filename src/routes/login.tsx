@@ -62,6 +62,41 @@ function LoginPage() {
     }
   }
 
+  async function handleForgotPassword() {
+    setMessage("");
+
+    if (!email.trim()) {
+      setMessage("Please enter your email address first.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const supabase = createClient();
+
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        {
+          redirectTo: `${window.location.origin}/reset-password`,
+        }
+      );
+
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+
+      setMessage(
+        "If an account exists for this email, a password reset link will be sent. Please check your inbox and spam folder."
+      );
+    } catch {
+      setMessage("Unable to send the reset email. Please try again later.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F3EFF0] px-4 py-10">
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#D9BEC4]/30 blur-3xl" />
@@ -152,9 +187,20 @@ function LoginPage() {
             </div>
 
             <div>
-              <label htmlFor="password" className="mb-2 block text-xs font-semibold text-[#552632]">
-                Password
-              </label>
+              <div className="mb-2 flex items-center justify-between">
+                <label htmlFor="password" className="block text-xs font-semibold text-[#552632]">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={loading}
+                  className="text-xs font-semibold text-[#873E50] transition hover:text-[#552632] disabled:opacity-50"
+                >
+                  Forgot Password?
+                </button>
+              </div>
+
               <div className="relative">
                 <LockKeyhole size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#98747D]" />
                 <input
@@ -183,13 +229,14 @@ function LoginPage() {
               disabled={loading}
               className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#552632] py-4 text-sm font-semibold text-white shadow-lg shadow-[#552632]/15 transition hover:bg-[#713444] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Signing in..." : "Sign In"}
+              {loading ? "Please wait..." : "Sign In"}
               {!loading && <ArrowRight size={17} />}
             </button>
 
             {message && (
               <p
-                role="alert"
+                role="status"
+                aria-live="polite"
                 className="rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-xs leading-5 text-[#702F40]"
               >
                 {message}

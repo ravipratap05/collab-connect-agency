@@ -5,6 +5,7 @@ import {
   X,
   Instagram,
   Mail,
+  UserRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
@@ -77,7 +78,7 @@ export function Nav() {
       >
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-5 lg:px-8">
 
-          {/* BRAND - HOME / SCROLL TO TOP */}
+          {/* BRAND */}
           <Link
             to="/"
             onClick={handleBrandClick}
@@ -112,7 +113,7 @@ export function Nav() {
           </Link>
 
           {/* DESKTOP NAVIGATION */}
-          <div className="hidden items-center gap-8 lg:flex">
+          <div className="hidden items-center gap-6 lg:flex">
             <ul className="flex items-center gap-7">
               {links.map((link) => (
                 <li key={link.href}>
@@ -133,6 +134,20 @@ export function Nav() {
             />
 
             <ThemeToggle />
+
+            {/* ACCOUNT LOGIN */}
+            <Link
+              to="/login"
+              aria-label="Account login"
+              title="Account Login"
+              className="grid size-10 place-items-center rounded-full border transition-all duration-200 hover:border-[var(--primary)] hover:text-[var(--primary)]"
+              style={{
+                borderColor: "var(--border)",
+                color: "var(--text-main)",
+              }}
+            >
+              <UserRound size={18} />
+            </Link>
 
             <a
               href="#contact"
@@ -187,7 +202,6 @@ export function Nav() {
                 Navigation
               </div>
 
-              {/* NAVIGATION LINKS */}
               <ul>
                 {links.map((link) => (
                   <li
@@ -206,6 +220,23 @@ export function Nav() {
                   </li>
                 ))}
               </ul>
+
+              {/* ACCOUNT */}
+              <Link
+                to="/login"
+                onClick={() => setOpen(false)}
+                className="mt-4 flex items-center justify-between rounded-xl border px-4 py-4 text-sm font-semibold transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                style={{
+                  borderColor: "var(--border)",
+                  color: "var(--text-main)",
+                }}
+              >
+                <span className="flex items-center gap-3">
+                  <UserRound size={18} />
+                  Account / Login
+                </span>
+                <ArrowUpRight size={16} />
+              </Link>
 
               {/* CTA */}
               <a

@@ -2873,7 +2873,8 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
     </div>
   </div>
 )}
-
+</div>
+)}
 
           
           {/* PACKAGE MANAGEMENT */}

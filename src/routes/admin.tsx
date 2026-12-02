@@ -1316,6 +1316,9 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
     if (!data?.success) throw new Error("Email could not be sent.");
 
     setEmailMessage("Invoice email sent successfully.");
+    
+    await loadDashboard();
+
   } catch (err) {
     setEmailMessage(getErrorMessage(err));
   } finally {

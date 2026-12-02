@@ -1464,6 +1464,53 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
     };
   }, [clients, content, payments]);
 
+  // Actionable business alerts derived from the existing database records.
+  const businessAlerts = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const inThirtyDays = new Date(today);
+    inThirtyDays.setDate(inThirtyDays.getDate() + 30);
+
+    const overdueInvoices = invoices.filter((invoice) => {
+      if (invoice.status === "paid" || invoice.status === "cancelled" || !invoice.due_date) return false;
+      const due = new Date(`${invoice.due_date}T00:00:00`);
+      return !Number.isNaN(due.getTime()) && due < today;
+    });
+
+    const upcomingRenewals = clients.filter((client) => {
+      if (!client.expiry || !client.expiry.trim()) return false;
+      const expiry = new Date(client.expiry);
+      return !Number.isNaN(expiry.getTime()) && expiry >= today && expiry <= inThirtyDays;
+    });
+
+    const overdueContent = content.filter((item) => {
+      if (item.status?.toLowerCase() === "completed" || !item.due_date) return false;
+      const due = new Date(`${item.due_date}T00:00:00`);
+      return !Number.isNaN(due.getTime()) && due < today;
+    });
+
+    return { overdueInvoices, upcomingRenewals, overdueContent };
+  }, [invoices, clients, content]);
+
+  const monthlyPaymentsByCurrency = useMemo(() => {
+    const now = new Date();
+    const month = now.getMonth();
+    const year = now.getFullYear();
+    return payments
+      .filter((payment) => {
+        if (payment.status?.toLowerCase() !== "paid") return false;
+        const paidDate = payment.paid_at || payment.payment_date;
+        if (!paidDate) return false;
+        const date = new Date(paidDate);
+        return !Number.isNaN(date.getTime()) && date.getMonth() === month && date.getFullYear() === year;
+      })
+      .reduce((totals, payment) => {
+        const currency = payment.currency || "INR";
+        totals[currency] = (totals[currency] || 0) + Number(payment.amount || 0);
+        return totals;
+      }, {} as Record<string, number>);
+  }, [payments]);
+
   const filteredClients = clients.filter((c) => {
     const term = search.toLowerCase();
 
@@ -1648,6 +1695,51 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
               </section>
 
               {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
+
+              <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-[#E8C9CD] bg-[#FBF9F9] p-4 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#98747D]">Overdue invoices</p>
+                    <AlertCircle size={17} className="text-[#A33D4D]" />
+                  </div>
+                  <p className="mt-2 text-2xl font-semibold text-[#702F40]">{loading ? "—" : businessAlerts.overdueInvoices.length}</p>
+                  <button onClick={() => setActiveSection("Payments")} className="mt-2 text-xs font-semibold text-[#702F40] underline underline-offset-2">Review payment follow-ups</button>
+                </div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-4 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#98747D]">Renewals in 30 days</p>
+                    <CalendarDays size={17} className="text-[#805E68]" />
+                  </div>
+                  <p className="mt-2 text-2xl font-semibold text-[#552632]">{loading ? "—" : businessAlerts.upcomingRenewals.length}</p>
+                  <button onClick={() => setActiveSection("Clients")} className="mt-2 text-xs font-semibold text-[#702F40] underline underline-offset-2">Review client timelines</button>
+                </div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-4 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#98747D]">Overdue content</p>
+                    <Clapperboard size={17} className="text-[#805E68]" />
+                  </div>
+                  <p className="mt-2 text-2xl font-semibold text-[#552632]">{loading ? "—" : businessAlerts.overdueContent.length}</p>
+                  <button onClick={() => setActiveSection("Content Management")} className="mt-2 text-xs font-semibold text-[#702F40] underline underline-offset-2">Review content deadlines</button>
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-6">
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Financial pulse</p>
+                    <h3 className="mt-1 font-display text-xl font-semibold text-[#552632]">Collected this month</h3>
+                  </div>
+                  <span className="text-xs text-[#98747D]">Based on paid payment records</span>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {Object.entries(monthlyPaymentsByCurrency).length ? Object.entries(monthlyPaymentsByCurrency).map(([currency, amount]) => (
+                    <div key={currency} className="min-w-[150px] rounded-xl bg-[#F3ECEE] px-4 py-3">
+                      <p className="text-xs text-[#98747D]">{currency}</p>
+                      <p className="mt-1 text-xl font-semibold text-[#552632]">{money(amount, currency)}</p>
+                    </div>
+                  )) : <p className="text-sm text-[#98747D]">No paid payments recorded for the current month yet.</p>}
+                </div>
+              </section>
 
               <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <StatCard title="Total Clients" value={loading ? "—" : String(clients.length).padStart(2, "0")} detail="All registered clients" icon={<Users size={20} />} trend={`${totals.activeClients} active`} />

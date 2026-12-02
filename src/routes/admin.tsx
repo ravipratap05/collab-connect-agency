@@ -1434,13 +1434,42 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
       (i) => i.status?.toLowerCase() === "completed"
     ).length;
 
+    // Total actually received, based on verified paid payment records.
     const paid = payments
       .filter((p) => p.status?.toLowerCase() === "paid")
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-    const pending = payments
-      .filter((p) => p.status?.toLowerCase() === "pending")
+    // Sum paid installments against each invoice so partially-paid invoices
+    // contribute only their remaining balance, not their original full value.
+    const paidByInvoice = new Map<string, number>();
+    payments
+      .filter((p) => p.status?.toLowerCase() === "paid" && p.invoice_id)
+      .forEach((payment) => {
+        const invoiceId = payment.invoice_id as string;
+        paidByInvoice.set(
+          invoiceId,
+          (paidByInvoice.get(invoiceId) || 0) + Number(payment.amount || 0)
+        );
+      });
+
+    const invoiceOutstanding = invoices
+      .filter((invoice) =>
+        invoice.status === "pending" || invoice.status === "partially_paid"
+      )
+      .reduce((sum, invoice) => {
+        const invoiceTotal = Number(invoice.package_price || 0);
+        const invoicePaid = paidByInvoice.get(invoice.id) || 0;
+        return sum + Math.max(0, invoiceTotal - invoicePaid);
+      }, 0);
+
+    // Keep legacy pending payment entries only when they are not attached
+    // to an invoice; invoice-linked pending amounts are already represented
+    // by the invoice's outstanding balance above.
+    const unlinkedPendingPayments = payments
+      .filter((p) => p.status?.toLowerCase() === "pending" && !p.invoice_id)
       .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+    const pending = invoiceOutstanding + unlinkedPendingPayments;
 
     return {
       pieces,
@@ -1451,6 +1480,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
         : 0,
       paid,
       pending,
+      outstanding: invoiceOutstanding,
       activeClients: clients.filter(
         (c) => c.status.toLowerCase() === "active"
       ).length,
@@ -1462,7 +1492,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
       ).length,
       actualContent: content.length,
     };
-  }, [clients, content, payments]);
+  }, [clients, content, payments, invoices]);
 
   // Actionable business alerts derived from the existing database records.
   const businessAlerts = useMemo(() => {
@@ -1747,7 +1777,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                 <StatCard title="Total Content" value={loading ? "—" : String(totals.pieces).padStart(2, "0")} detail="Package entitlement" icon={<Clapperboard size={20} />} trend={`${totals.remaining} remaining`} />
                 <StatCard title="Published" value={loading ? "—" : String(totals.completed).padStart(2, "0")} detail="Marked as published" icon={<CheckCircle2 size={20} />} trend={`${totals.progress}% overall progress`} />
                 <StatCard title="Collected Revenue" value={loading ? "—" : money(totals.paid)} detail="Payments marked as paid" icon={<CreditCard size={20} />} trend="From payment records" />
-                <StatCard title="Pending Payments" value={loading ? "—" : money(totals.pending)} detail="Payments marked as pending" icon={<Activity size={20} />} trend="Needs follow-up" />
+                <StatCard title="Pending Payments" value={loading ? "—" : money(totals.pending)} detail="Unpaid invoice balances + unlinked pending payments" icon={<Activity size={20} />} trend="Needs follow-up" />
               </section>
 
               <section className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
@@ -2185,12 +2215,8 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
       />
       <StatCard
         title="Outstanding Amount"
-        value={money(
-          invoices
-            .filter(i => i.status === "pending" || i.status === "partially_paid")
-            .reduce((sum, i) => sum + Number(i.package_price || 0), 0)
-        )}
-        detail="Invoice value, before installments"
+        value={money(totals.outstanding)}
+        detail="Remaining balance after recorded installments"
         icon={<CreditCard size={20} />}
         trend="Invoice totals"
       />

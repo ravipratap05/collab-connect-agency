@@ -288,6 +288,7 @@ const [invoiceMessage, setInvoiceMessage] = useState("");
 const [invoiceFilter, setInvoiceFilter] = useState("All");
 const [invoiceSearch, setInvoiceSearch] = useState("");
 const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
+const [deletingInvoiceId, setDeletingInvoiceId] = useState<string | null>(null);
   
 const [showPaymentForm, setShowPaymentForm] = useState(false);
 const [savingPayment, setSavingPayment] = useState(false);
@@ -1155,6 +1156,33 @@ if (packageError) throw packageError;
       setSavingInvoice(false);
     }
   };
+
+
+  async function deleteInvoice(invoice: InvoiceRecord) {
+    const confirmed = window.confirm(
+      `Delete invoice ${invoice.invoice_number}? This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingInvoiceId(invoice.id);
+    try {
+      const supabase = createSupabaseClient() as any;
+      const { error } = await supabase
+        .from("invoices")
+        .delete()
+        .eq("id", invoice.id);
+
+      if (error) throw error;
+
+      setInvoices((prev) => prev.filter((item) => item.id !== invoice.id));
+      setPayments((prev) => prev.filter((item) => item.invoice_id !== invoice.id));
+      setSelectedInvoice((prev) => prev?.id === invoice.id ? null : prev);
+    } catch (err) {
+      alert(`Unable to delete invoice: ${getErrorMessage(err)}`);
+    } finally {
+      setDeletingInvoiceId(null);
+    }
+  }
 
   
 const recordInvoicePayment = async (input: {
@@ -2169,12 +2197,29 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                     </td>
 
                     <td className="px-5 py-4">
-                      <button
-                        onClick={() => setSelectedInvoice(invoice)}
-                        className="flex items-center gap-2 rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-semibold text-[#552632]"
-                      >
-                        <Eye size={14} /> View
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoice(invoice)}
+                          className="flex items-center gap-2 rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-semibold text-[#552632]"
+                        >
+                          <Eye size={14} /> View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteInvoice(invoice)}
+                          disabled={deletingInvoiceId === invoice.id}
+                          className="flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          title="Delete invoice (admin only)"
+                        >
+                          {deletingInvoiceId === invoice.id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={14} />
+                          )}
+                          {deletingInvoiceId === invoice.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

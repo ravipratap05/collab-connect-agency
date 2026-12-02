@@ -285,6 +285,18 @@ const [invoiceMessage, setInvoiceMessage] = useState("");
 const [invoiceFilter, setInvoiceFilter] = useState("All");
 const [invoiceSearch, setInvoiceSearch] = useState("");
 const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
+  
+const [showPaymentForm, setShowPaymentForm] = useState(false);
+const [savingPayment, setSavingPayment] = useState(false);
+const [paymentMessage, setPaymentMessage] = useState("");
+const [paymentForm, setPaymentForm] = useState({
+  amount: "",
+  payment_method: "UPI",
+  transaction_reference: "",
+  payment_date: new Date().toISOString().slice(0, 10),
+  note: "",
+});
+
 
 const [invoiceForm, setInvoiceForm] = useState({
   client_id: "",
@@ -2238,6 +2250,239 @@ const recordInvoicePayment = async (input: {
                 {selectedInvoice.invoice_number}
               </h3>
             </div>
+            
+          {/* PAYMENT SUMMARY */}
+          {(() => {
+            const paidAmount = payments
+              .filter(
+                p =>
+                  p.invoice_id === selectedInvoice.id &&
+                  p.status === "paid"
+              )
+              .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+            const outstanding = Math.max(
+              0,
+              Number(selectedInvoice.package_price) - paidAmount
+            );
+
+            return (
+              <div className="mt-5 space-y-3 rounded-2xl border border-[#E1D6D9] bg-white p-4">
+                <h4 className="font-semibold text-[#552632]">
+                  Payment Summary
+                </h4>
+
+                <div className="flex justify-between text-sm">
+                  <span className="text-[#98747D]">Total Invoice</span>
+                  <span className="font-semibold">
+                    {money(Number(selectedInvoice.package_price), selectedInvoice.currency)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between text-sm">
+                  <span className="text-[#98747D]">Total Paid</span>
+                  <span className="font-semibold text-green-700">
+                    {money(paidAmount, selectedInvoice.currency)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between border-t border-[#EAE1E3] pt-3 text-sm">
+                  <span className="font-semibold text-[#552632]">
+                    Outstanding
+                  </span>
+                  <span className="font-bold text-[#963E50]">
+                    {money(outstanding, selectedInvoice.currency)}
+                  </span>
+                </div>
+
+                {outstanding > 0 &&
+                  selectedInvoice.status !== "cancelled" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMessage("");
+                        setPaymentForm({
+                          amount: outstanding.toFixed(2),
+                          payment_method: "UPI",
+                          transaction_reference: "",
+                          payment_date: new Date().toISOString().slice(0, 10),
+                          note: "",
+                        });
+                        setShowPaymentForm(true);
+                      }}
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white"
+                    >
+                      <Plus size={16} />
+                      Record Payment
+                    </button>
+                  )}
+              </div>
+            );
+          })()}
+
+          {/* PAYMENT FORM */}
+          {showPaymentForm && (
+            <form
+              onSubmit={async e => {
+                e.preventDefault();
+                if (savingPayment) return;
+
+                setSavingPayment(true);
+                setPaymentMessage("");
+
+                const result = await recordInvoicePayment({
+                  invoice_id: selectedInvoice.id,
+                  amount: Number(paymentForm.amount),
+                  payment_method: paymentForm.payment_method,
+                  transaction_reference: paymentForm.transaction_reference,
+                  payment_date: paymentForm.payment_date,
+                  note: paymentForm.note,
+                });
+
+                setPaymentMessage(result.message);
+                setSavingPayment(false);
+
+                if (result.success) {
+                  setShowPaymentForm(false);
+                  setPaymentForm({
+                    amount: "",
+                    payment_method: "UPI",
+                    transaction_reference: "",
+                    payment_date: new Date().toISOString().slice(0, 10),
+                    note: "",
+                  });
+                }
+              }}
+              className="mt-4 space-y-4 rounded-2xl border border-[#E1D6D9] bg-[#F7F1F2] p-4"
+            >
+              <h4 className="font-semibold text-[#552632]">
+                Record Installment
+              </h4>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                  Payment Amount *
+                </label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={paymentForm.amount}
+                  onChange={e =>
+                    setPaymentForm(prev => ({
+                      ...prev,
+                      amount: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                  placeholder="Enter amount"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                  Payment Method *
+                </label>
+                <select
+                  required
+                  value={paymentForm.payment_method}
+                  onChange={e =>
+                    setPaymentForm(prev => ({
+                      ...prev,
+                      payment_method: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                  <option value="PayPal">PayPal</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                  Payment Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={paymentForm.payment_date}
+                  onChange={e =>
+                    setPaymentForm(prev => ({
+                      ...prev,
+                      payment_date: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                  Transaction Reference
+                </label>
+                <input
+                  value={paymentForm.transaction_reference}
+                  onChange={e =>
+                    setPaymentForm(prev => ({
+                      ...prev,
+                      transaction_reference: e.target.value,
+                    }))
+                  }
+                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                  placeholder="UPI transaction ID (optional)"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                  Notes
+                </label>
+                <textarea
+                  value={paymentForm.note}
+                  onChange={e =>
+                    setPaymentForm(prev => ({
+                      ...prev,
+                      note: e.target.value,
+                    }))
+                  }
+                  rows={2}
+                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                  placeholder="Additional payment details..."
+                />
+              </div>
+
+              {paymentMessage && (
+                <p className="rounded-xl bg-white p-3 text-sm text-[#702F40]">
+                  {paymentMessage}
+                </p>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentForm(false)}
+                  className="flex-1 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm font-semibold"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={savingPayment}
+                  className="flex-1 rounded-xl bg-[#552632] px-3 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {savingPayment ? "Saving..." : "Save Payment"}
+                </button>
+              </div>
+            </form>
+          )}
+
             <button
               onClick={() => setSelectedInvoice(null)}
               className="rounded-xl border border-[#D9CDD1] bg-white p-2"

@@ -1,4 +1,3 @@
-
 import type { ReactNode, FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -267,6 +266,15 @@ function AdminDashboard() {
   const [newClient, setNewClient] = useState(emptyClient);
 
   const [selectedClient, setSelectedClient] = useState<ClientView | null>(null);
+  const [showEditClient, setShowEditClient] = useState(false);
+  const [savingEditClient, setSavingEditClient] = useState(false);
+  const [editClientMessage, setEditClientMessage] = useState("");
+  const [editClientForm, setEditClientForm] = useState({
+    name: "", business_name: "", email: "", phone: "", package_name: "",
+    package_price: "", agreed_price: "", currency: "INR", start_date: "",
+    expiry_date: "", status: "active", discount_note: "", notes: "",
+    reels_total: "0", stories_total: "0", posts_total: "0", carousels_total: "0",
+  });
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -872,6 +880,99 @@ function AdminDashboard() {
       await loadDashboard();
     } catch (err) {
       setContentMessage(getErrorMessage(err));
+    }
+  }
+
+  function openEditClient() {
+    if (!selectedClient) return;
+    const snapshot = clientPackages.find((item) => item.client_id === selectedClient.id);
+    setEditClientForm({
+      name: selectedClient.name,
+      business_name: selectedClient.brand === "Business not specified" ? "" : selectedClient.brand,
+      email: selectedClient.email,
+      phone: selectedClient.phone,
+      package_name: snapshot?.package_name || selectedClient.package,
+      package_price: String(selectedClient.price || 0),
+      agreed_price: String(selectedClient.agreedPrice || 0),
+      currency: selectedClient.currency || "INR",
+      start_date: snapshot?.start_date || "",
+      expiry_date: snapshot?.end_date || "",
+      status: selectedClient.status.toLowerCase(),
+      discount_note: selectedClient.discountNote,
+      notes: selectedClient.notes,
+      reels_total: String(selectedClient.reels[1]),
+      stories_total: String(selectedClient.stories[1]),
+      posts_total: String(selectedClient.posts[1]),
+      carousels_total: String(selectedClient.carousels[1]),
+    });
+    setEditClientMessage("");
+    setShowEditClient(true);
+  }
+
+  async function saveClientDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedClient || savingEditClient) return;
+    const totals = [editClientForm.reels_total, editClientForm.stories_total, editClientForm.posts_total, editClientForm.carousels_total].map(Number);
+    const prices = [editClientForm.package_price, editClientForm.agreed_price].map(Number);
+    if (!editClientForm.name.trim() || !editClientForm.email.trim()) {
+      setEditClientMessage("Client name and email are required."); return;
+    }
+    if (totals.some((n) => !Number.isInteger(n) || n < 0) || prices.some((n) => !Number.isFinite(n) || n < 0)) {
+      setEditClientMessage("Please enter valid non-negative prices and deliverable totals."); return;
+    }
+    if (editClientForm.start_date && editClientForm.expiry_date && editClientForm.expiry_date < editClientForm.start_date) {
+      setEditClientMessage("Expiry date cannot be before start date."); return;
+    }
+    setSavingEditClient(true);
+    setEditClientMessage("");
+    try {
+      const supabase = createSupabaseClient() as any;
+      const clientPayload = {
+        name: editClientForm.name.trim(),
+        business_name: editClientForm.business_name.trim() || null,
+        email: editClientForm.email.trim(),
+        phone: editClientForm.phone.trim() || null,
+        package_price: prices[0],
+        agreed_price: prices[1],
+        currency: editClientForm.currency,
+        start_date: editClientForm.start_date || null,
+        expiry_date: editClientForm.expiry_date || null,
+        status: editClientForm.status,
+        discount_note: editClientForm.discount_note.trim() || null,
+        notes: editClientForm.notes.trim() || null,
+      };
+      const { error: clientError } = await supabase.from("clients").update(clientPayload).eq("id", selectedClient.id);
+      if (clientError) throw clientError;
+
+      const snapshot = clientPackages.find((item) => item.client_id === selectedClient.id);
+      if (snapshot) {
+        const { error: packageError } = await supabase.from("client_packages").update({
+          package_name: editClientForm.package_name.trim() || snapshot.package_name,
+          price: prices[1], currency: editClientForm.currency,
+          reels_total: totals[0], stories_total: totals[1], posts_total: totals[2], carousels_total: totals[3],
+          start_date: editClientForm.start_date || null, end_date: editClientForm.expiry_date || null,
+        }).eq("id", snapshot.id);
+        if (packageError) throw packageError;
+      }
+      await loadDashboard();
+      setSelectedClient({
+        ...selectedClient,
+        name: clientPayload.name, brand: clientPayload.business_name || "Business not specified",
+        email: clientPayload.email, phone: clientPayload.phone || "",
+        package: editClientForm.package_name.trim() || selectedClient.package,
+        price: prices[0], agreedPrice: prices[1], currency: editClientForm.currency,
+        start: formatDate(clientPayload.start_date), expiry: formatDate(clientPayload.expiry_date),
+        status: editClientForm.status, discountNote: clientPayload.discount_note || "", notes: clientPayload.notes || "",
+        total: totals.reduce((a, b) => a + b, 0),
+        reels: [selectedClient.reels[0], totals[0]], stories: [selectedClient.stories[0], totals[1]],
+        posts: [selectedClient.posts[0], totals[2]], carousels: [selectedClient.carousels[0], totals[3]],
+      });
+      setShowEditClient(false);
+      setEditClientMessage("");
+    } catch (err) {
+      setEditClientMessage(getErrorMessage(err));
+    } finally {
+      setSavingEditClient(false);
     }
   }
 
@@ -2011,7 +2112,13 @@ function AdminDashboard() {
               </button>
             </div>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <div className="mt-5 flex justify-end">
+              <button onClick={openEditClient} className="flex items-center gap-2 rounded-xl bg-[#552632] px-4 py-2.5 text-sm font-semibold text-white">
+                <Pencil size={15} /> Edit Details
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {[
                 ["Email", selectedClient.email],
                 ["Phone", selectedClient.phone || "Not set"],
@@ -2109,6 +2216,36 @@ function AdminDashboard() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* EDIT CLIENT DETAILS MODAL */}
+      {showEditClient && selectedClient && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center overflow-y-auto bg-black/50 p-3 sm:p-5">
+          <form onSubmit={saveClientDetails} className="my-auto w-full max-w-2xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-7">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div><p className="text-xs uppercase tracking-widest text-[#98747D]">Client profile</p><h3 className="font-display text-2xl font-semibold text-[#552632]">Edit Client Details</h3></div>
+              <button type="button" onClick={() => setShowEditClient(false)} className="rounded-xl border border-[#E1D6D9] bg-white p-2"><X size={18} /></button>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {([
+                ["Client Name", "name", "text"], ["Business / Brand Name", "business_name", "text"],
+                ["Email", "email", "email"], ["Phone", "phone", "tel"],
+                ["Package Name", "package_name", "text"], ["Original Package Price", "package_price", "number"],
+                ["Agreed Monthly Price", "agreed_price", "number"], ["Currency (INR / USD)", "currency", "text"],
+                ["Start Date", "start_date", "date"], ["Expiry Date", "expiry_date", "date"],
+                ["Reels Total", "reels_total", "number"], ["Stories Total", "stories_total", "number"],
+                ["Static Posts Total", "posts_total", "number"], ["Carousels Total", "carousels_total", "number"],
+              ] as const).map(([label, key, type]) => (
+                <label key={key} className="block"><span className="mb-1.5 block text-xs font-semibold text-[#805E68]">{label}</span><input type={type} min={type === "number" ? 0 : undefined} step={type === "number" ? "1" : undefined} required={key === "name" || key === "email"} value={editClientForm[key]} onChange={(e) => setEditClientForm((prev) => ({ ...prev, [key]: e.target.value }))} className="w-full rounded-xl border border-[#DED1D5] bg-white px-3 py-2.5 text-sm text-[#321923] outline-none focus:border-[#963E50]" /></label>
+              ))}
+              <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#805E68]">Client Status</span><select value={editClientForm.status} onChange={(e) => setEditClientForm((prev) => ({ ...prev, status: e.target.value }))} className="w-full rounded-xl border border-[#DED1D5] bg-white px-3 py-2.5 text-sm"><option value="active">Active</option><option value="paused">On Hold</option><option value="inactive">Inactive</option><option value="completed">Completed</option></select></label>
+              <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#805E68]">Discount Note</span><input value={editClientForm.discount_note} onChange={(e) => setEditClientForm((prev) => ({ ...prev, discount_note: e.target.value }))} className="w-full rounded-xl border border-[#DED1D5] bg-white px-3 py-2.5 text-sm" /></label>
+              <label className="block sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-[#805E68]">Additional Notes</span><textarea rows={3} value={editClientForm.notes} onChange={(e) => setEditClientForm((prev) => ({ ...prev, notes: e.target.value }))} className="w-full rounded-xl border border-[#DED1D5] bg-white px-3 py-2.5 text-sm" /></label>
+            </div>
+            {editClientMessage && <p className="mt-4 break-words rounded-xl bg-[#F8ECEE] p-3 text-sm text-[#963E50]">{editClientMessage}</p>}
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" onClick={() => setShowEditClient(false)} className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#552632]">Cancel</button><button type="submit" disabled={savingEditClient} className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white disabled:opacity-60">{savingEditClient ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : "Save Changes"}</button></div>
+          </form>
         </div>
       )}
 

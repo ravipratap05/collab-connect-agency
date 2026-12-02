@@ -2320,6 +2320,87 @@ const recordInvoicePayment = async (input: {
             );
           })()}
 
+            
+          {/* PAYMENT HISTORY */}
+          {(() => {
+            const invoicePayments = payments
+              .filter(p => p.invoice_id === selectedInvoice.id)
+              .sort((a, b) =>
+                (b.payment_date || "").localeCompare(a.payment_date || "")
+              );
+
+            return (
+              <div className="mt-5 rounded-2xl border border-[#E1D6D9] bg-white p-4">
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-semibold text-[#552632]">
+                      Payment History
+                    </h4>
+                    <p className="mt-1 text-xs text-[#98747D]">
+                      {invoicePayments.length} payment record(s)
+                    </p>
+                  </div>
+                  <Receipt size={20} className="text-[#963E50]" />
+                </div>
+
+                {invoicePayments.length === 0 ? (
+                  <p className="rounded-xl bg-[#F7F1F2] p-4 text-center text-sm text-[#98747D]">
+                    No payments recorded for this invoice yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {invoicePayments.map((payment, index) => (
+                      <div
+                        key={payment.id}
+                        className="rounded-xl border border-[#EAE1E3] bg-[#FBF9F9] p-3"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-semibold text-[#552632]">
+                              Installment #{invoicePayments.length - index}
+                            </p>
+                            <p className="mt-1 text-xs text-[#98747D]">
+                              {formatDate(payment.payment_date)}
+                            </p>
+                          </div>
+
+                          <span className="text-sm font-bold text-[#416A4A]">
+                            {money(
+                              Number(payment.amount),
+                              payment.currency || selectedInvoice.currency
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                          <span className="rounded-full bg-[#F0E5E7] px-3 py-1 text-[#702F40]">
+                            {payment.payment_method || "Not specified"}
+                          </span>
+                          <span className="rounded-full bg-[#E7F0E8] px-3 py-1 text-[#416A4A]">
+                            {payment.status}
+                          </span>
+                        </div>
+
+                        {payment.transaction_reference && (
+                          <p className="mt-2 break-all text-xs text-[#70545D]">
+                            Transaction ID: {payment.transaction_reference}
+                          </p>
+                        )}
+
+                        {payment.note && (
+                          <p className="mt-1 break-words text-xs text-[#98747D]">
+                            Note: {payment.note}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+
           {/* PAYMENT FORM */}
           {showPaymentForm && (
             <form

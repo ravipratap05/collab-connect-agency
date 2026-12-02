@@ -1159,6 +1159,13 @@ if (packageError) throw packageError;
 
 
   async function deleteInvoice(invoice: InvoiceRecord) {
+    // Re-check the admin session before attempting invoice deletion.
+    const isAdmin = await getAdminSession();
+    if (!isAdmin) {
+      alert("Only admins can delete invoices.");
+      return;
+    }
+
     const invoiceClient = clients.find((client) => client.id === invoice.client_id);
     const clientName = invoiceClient?.name || "Unknown Client";
     const confirmed = window.confirm(
@@ -1389,6 +1396,13 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
 
   async function deleteClient() {
     if (!selectedClient || deletingClient) return;
+
+    // Re-check the admin session before attempting client deletion.
+    const isAdmin = await getAdminSession();
+    if (!isAdmin) {
+      alert("Only admins can delete clients.");
+      return;
+    }
 
     setDeletingClient(true);
 

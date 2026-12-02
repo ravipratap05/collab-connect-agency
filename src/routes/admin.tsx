@@ -1137,6 +1137,145 @@ if (packageError) throw packageError;
   };
 
   
+const recordInvoicePayment = async (input: {
+  invoice_id: string;
+  amount: number;
+  payment_method: string;
+  transaction_reference?: string;
+  payment_date?: string;
+  note?: string;
+}) => {
+  try {
+    const invoice = invoices.find(
+      (item) => item.id === input.invoice_id
+    );
+
+    if (!invoice) {
+      throw new Error("Invoice not found.");
+    }
+
+    const amount = Number(input.amount);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("Enter a valid payment amount.");
+    }
+
+    if (!input.payment_method.trim()) {
+      throw new Error("Please select a payment method.");
+    }
+
+    if (invoice.status === "cancelled") {
+      throw new Error("Cannot record payment for a cancelled invoice.");
+    }
+
+    const supabase = createSupabaseClient() as any;
+
+    // Fetch already verified payments for this invoice.
+    const { data: existingPayments, error: fetchError } =
+      await supabase
+        .from("payments")
+        .select("amount")
+        .eq("invoice_id", invoice.id)
+        .eq("status", "paid");
+
+    if (fetchError) throw fetchError;
+
+    const alreadyPaid = (existingPayments || []).reduce(
+      (sum: number, payment: { amount: number }) =>
+        sum + Number(payment.amount || 0),
+      0
+    );
+
+    const outstanding = Math.max(
+      0,
+      Number(invoice.package_price) - alreadyPaid
+    );
+
+    if (amount > outstanding) {
+      throw new Error(
+        `Payment exceeds outstanding balance of ${outstanding.toFixed(2)}.`
+      );
+    }
+
+    const paymentDate =
+      input.payment_date || new Date().toISOString().slice(0, 10);
+
+    // Admin records this payment as verified/paid.
+    const { data: newPayment, error: paymentError } =
+      await supabase
+        .from("payments")
+        .insert({
+          client_id: invoice.client_id,
+          invoice_id: invoice.id,
+          amount,
+          currency: invoice.currency,
+          status: "paid",
+          payment_date: paymentDate,
+          paid_at: new Date().toISOString(),
+          payment_method: input.payment_method.trim(),
+          transaction_reference:
+            input.transaction_reference?.trim() || null,
+          note: input.note?.trim() || null,
+        })
+        .select(
+          "id,client_id,invoice_id,amount,status,payment_date,due_date,paid_at,payment_method,transaction_reference,currency,note"
+        )
+        .single();
+
+    if (paymentError) throw paymentError;
+
+    const totalPaid = alreadyPaid + amount;
+
+    const newInvoiceStatus =
+      totalPaid >= Number(invoice.package_price)
+        ? "paid"
+        : "partially_paid";
+
+    const { error: invoiceError } = await supabase
+      .from("invoices")
+      .update({ status: newInvoiceStatus })
+      .eq("id", invoice.id);
+
+    if (invoiceError) {
+      throw new Error(
+        "Payment was saved, but invoice status could not be updated. Refresh and verify the invoice."
+      );
+    }
+
+    setPayments((prev) => [
+      newPayment as PaymentRecord,
+      ...prev,
+    ]);
+
+    setInvoices((prev) =>
+      prev.map((item) =>
+        item.id === invoice.id
+          ? { ...item, status: newInvoiceStatus }
+          : item
+      )
+    );
+
+    return {
+      success: true,
+      message:
+        newInvoiceStatus === "paid"
+          ? "Payment completed. Invoice fully paid."
+          : "Installment recorded successfully.",
+      totalPaid,
+      outstanding: Math.max(
+        0,
+        Number(invoice.package_price) - totalPaid
+      ),
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: getErrorMessage(err),
+    };
+  }
+};
+
+  
   async function updateClientStatus(status: string) {
     if (!selectedClient || savingStatus) return;
 

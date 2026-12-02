@@ -1159,8 +1159,10 @@ if (packageError) throw packageError;
 
 
   async function deleteInvoice(invoice: InvoiceRecord) {
+    const invoiceClient = clients.find((client) => client.id === invoice.client_id);
+    const clientName = invoiceClient?.name || "Unknown Client";
     const confirmed = window.confirm(
-      `Delete invoice ${invoice.invoice_number}? This action cannot be undone.`
+      `Delete ${invoice.invoice_number} of ${clientName} permanently. Are you sure to delete it?`
     );
     if (!confirmed) return;
 
@@ -3700,7 +3702,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
 
             <div className="mt-4 rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3">
               <p className="text-xs leading-5 text-[#702F40]">
-                You are about to permanently delete <strong>{selectedClient.name}</strong> from your client database.
+                This action cannot be undone. Associated content records may also be deleted depending on your database foreign-key rules. Check related payment records before proceeding.
               </p>
             </div>
 

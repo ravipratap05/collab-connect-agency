@@ -9,7 +9,8 @@ import {
   CheckCircle2, ChevronDown, Menu, X, Instagram,
   Clapperboard, MessageCircle, Activity, Sparkles,
   LogOut, Loader2, AlertCircle, RefreshCw, FileText,
-  Pencil, Trash2, ExternalLink, KeyRound, ShieldAlert,
+    Pencil, Trash2, ExternalLink, KeyRound, ShieldAlert,
+  Mail, Download, Eye, Receipt, Send,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
@@ -90,8 +91,35 @@ type ContentRecord = {
 type PaymentRecord = {
   id: string;
   client_id: string;
+  invoice_id: string | null;
   amount: number;
   status: string;
+  payment_date: string | null;
+  due_date: string | null;
+  paid_at: string | null;
+  payment_method: string | null;
+  transaction_reference: string | null;
+  currency: string | null;
+  note: string | null;
+};
+
+type InvoiceRecord = {
+  id: string;
+  client_id: string;
+  client_package_id: string | null;
+  invoice_number: string;
+  package_name: string;
+  package_price: number;
+  currency: string;
+  billing_cycle: string;
+  billing_period_start: string;
+  billing_period_end: string;
+  issue_date: string;
+  due_date: string;
+  status: "draft" | "pending" | "partially_paid" | "paid" | "cancelled";
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 type ClientView = {
@@ -249,6 +277,23 @@ function AdminDashboard() {
 
   const [content, setContent] = useState<ContentRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+
+const [showCreateInvoice, setShowCreateInvoice] = useState(false);
+const [savingInvoice, setSavingInvoice] = useState(false);
+const [invoiceMessage, setInvoiceMessage] = useState("");
+const [invoiceFilter, setInvoiceFilter] = useState("All");
+const [invoiceSearch, setInvoiceSearch] = useState("");
+const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
+
+const [invoiceForm, setInvoiceForm] = useState({
+  client_id: "",
+  billing_period_start: "",
+  billing_period_end: "",
+  issue_date: new Date().toISOString().slice(0, 10),
+  due_date: "",
+  notes: "",
+});
 
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
@@ -307,7 +352,7 @@ function AdminDashboard() {
     try {
       const supabase = createSupabaseClient() as any;
 
-      const [cr, pr, ir, payr, cpr] = await Promise.all([
+      const [cr, pr, ir, payr, cpr, invr] = await Promise.all([
         supabase.from("clients").select(
           "id,name,email,phone,package_id,start_date,expiry_date,status,business_name,notes,package_price,agreed_price,currency,discount_note"
         ).order("created_at", { ascending: false }),
@@ -320,13 +365,16 @@ function AdminDashboard() {
           "id,client_id,title,content_type,status,due_date,completed_at,platform,caption,scheduled_at,published_at,content_url,thumbnail_url,internal_notes,updated_at"
         ).order("created_at", { ascending: false }),
 
-        supabase.from("payments").select("id,client_id,amount,status"),
-
+        supabase.from("payments").select(
+  "id,client_id,invoice_id,amount,status,payment_date,due_date,paid_at,payment_method,transaction_reference,currency,note"
+),
         supabase.from("client_packages").select("*")
           .order("created_at", { ascending: false }),
+        supabase.from("invoices").select("*")
+  .order("created_at", { ascending: false }),
       ]);
 
-      const firstError = cr.error || pr.error || ir.error || payr.error || cpr.error;
+      const firstError = cr.error || pr.error || ir.error || payr.error || cpr.error || invr.error;
       if (firstError) throw firstError;
 
       const clientRows = (cr.data ?? []) as ClientRecord[];
@@ -334,6 +382,7 @@ function AdminDashboard() {
       const contentRows = (ir.data ?? []) as ContentRecord[];
       const paymentRows = (payr.data ?? []) as PaymentRecord[];
       const clientPackageRows = (cpr.data ?? []) as ClientPackageRecord[];
+      const invoiceRows = (invr.data ?? []) as InvoiceRecord[];
 
       setClientPackages(clientPackageRows);
 
@@ -427,6 +476,7 @@ function AdminDashboard() {
       setPackages(packageRows);
       setContent(contentRows);
       setPayments(paymentRows);
+      setInvoices(invoiceRows);
     } catch (err) {
       console.error("Dashboard loading error:", err);
       setError(getErrorMessage(err));

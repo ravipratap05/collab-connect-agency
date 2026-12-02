@@ -147,9 +147,9 @@ const navigation = [
   { label: "Clients", icon: Users },
   { label: "Packages", icon: Package },
   { label: "Content Management", icon: Clapperboard },
-  { label: "Content Calendar", icon: CalendarDays },
+  
   { label: "Payments", icon: CreditCard },
-  { label: "Analytics", icon: BarChart3 },
+  
 ];
 
 const emptyClient = {

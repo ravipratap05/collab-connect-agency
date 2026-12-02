@@ -2578,6 +2578,22 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
             </p>
           )}
 
+            
+          <div className="mt-3 rounded-xl border border-[#E1D6D9] bg-white p-3">
+            <p className="text-sm font-semibold text-[#552632]">
+              Email Delivery Status
+            </p>
+            <p className="mt-1 text-xs text-[#70545D]">
+              Status: {selectedInvoice.email_status || "Not sent"}
+            </p>
+            {selectedInvoice.email_sent_at && (
+              <p className="mt-1 text-xs text-[#70545D]">
+                Sent: {formatDate(selectedInvoice.email_sent_at)}
+              </p>
+            )}
+          </div>
+
+
           {/* PAYMENT FORM */}
           {showPaymentForm && (
             <form

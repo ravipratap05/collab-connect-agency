@@ -2278,297 +2278,361 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
       </div>
     )}
 
-    {/* INVOICE DETAILS MODAL */}
-    {selectedInvoice && (
-      <div className="fixed inset-0 z-[105] flex items-center justify-center overflow-y-auto bg-black/50 p-3 sm:p-5">
-        <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-6 shadow-2xl">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs uppercase tracking-widest text-[#98747D]">Invoice details</p>
-              <h3 className="mt-1 font-display text-2xl font-semibold text-[#552632]">
-                {selectedInvoice.invoice_number}
-              </h3>
-            </div>
-            
-          {/* PAYMENT SUMMARY */}
-          {(() => {
-            const paidAmount = payments
-              .filter(
-                p =>
-                  p.invoice_id === selectedInvoice.id &&
-                  p.status === "paid"
-              )
-              .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+   
+{/* INVOICE DETAILS MODAL */}
+{selectedInvoice && (
+  <div className="fixed inset-0 z-[105] flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:items-center sm:p-5">
 
-            const outstanding = Math.max(
-              0,
-              Number(selectedInvoice.package_price) - paidAmount
+    <div className="my-auto flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-2xl">
+
+      {/* HEADER */}
+      <div className="flex shrink-0 items-center justify-between border-b border-[#E8DFE1] p-5 sm:p-6">
+        <div className="min-w-0">
+          <p className="text-xs uppercase tracking-widest text-[#98747D]">
+            Invoice Details
+          </p>
+          <h3 className="mt-1 break-all font-display text-xl font-semibold text-[#552632] sm:text-2xl">
+            {selectedInvoice.invoice_number}
+          </h3>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedInvoice(null);
+            setShowPaymentForm(false);
+          }}
+          className="ml-3 shrink-0 rounded-xl border border-[#D9CDD1] bg-white p-2"
+        >
+          <X size={19} />
+        </button>
+      </div>
+
+      {/* SCROLLABLE CONTENT */}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+
+        {/* INVOICE BASIC DETAILS */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+          <div className="rounded-xl bg-[#F3ECEE] p-4">
+            <p className="text-xs text-[#98747D]">Client</p>
+            <p className="mt-1 break-words font-semibold text-[#552632]">
+              {clients.find(c => c.id === selectedInvoice.client_id)?.name || "Unknown"}
+            </p>
+            <p className="mt-1 break-all text-xs text-[#98747D]">
+              {clients.find(c => c.id === selectedInvoice.client_id)?.email || ""}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#F3ECEE] p-4">
+            <p className="text-xs text-[#98747D]">Package</p>
+            <p className="mt-1 font-semibold text-[#552632]">
+              {selectedInvoice.package_name}
+            </p>
+            <p className="mt-1 text-xs text-[#98747D]">
+              {selectedInvoice.billing_cycle}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#F3ECEE] p-4">
+            <p className="text-xs text-[#98747D]">Billing Period</p>
+            <p className="mt-1 text-sm font-semibold text-[#552632]">
+              {formatDate(selectedInvoice.billing_period_start)}
+            </p>
+            <p className="text-sm text-[#70545D]">
+              to {formatDate(selectedInvoice.billing_period_end)}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#F3ECEE] p-4">
+            <p className="text-xs text-[#98747D]">Due Date</p>
+            <p className="mt-1 font-semibold text-[#552632]">
+              {formatDate(selectedInvoice.due_date)}
+            </p>
+            <p className="mt-1 text-xs capitalize text-[#98747D]">
+              {selectedInvoice.status.replace("_", " ")}
+            </p>
+          </div>
+        </div>
+
+        {/* PAYMENT SUMMARY */}
+        {(() => {
+          const invoicePayments = payments
+            .filter(
+              p =>
+                p.invoice_id === selectedInvoice.id &&
+                p.status === "paid"
             );
 
-            return (
-              <div className="mt-5 space-y-3 rounded-2xl border border-[#E1D6D9] bg-white p-4">
-                <h4 className="font-semibold text-[#552632]">
-                  Payment Summary
-                </h4>
+          const paidAmount = invoicePayments.reduce(
+            (sum, p) => sum + Number(p.amount || 0),
+            0
+          );
 
-                <div className="flex justify-between text-sm">
+          const outstanding = Math.max(
+            0,
+            Number(selectedInvoice.package_price) - paidAmount
+          );
+
+          return (
+            <div className="rounded-2xl border border-[#E1D6D9] bg-white p-4 sm:p-5">
+              <h4 className="mb-4 font-semibold text-[#552632]">
+                Payment Summary
+              </h4>
+
+              <div className="space-y-3">
+                <div className="flex justify-between gap-3 text-sm">
                   <span className="text-[#98747D]">Total Invoice</span>
-                  <span className="font-semibold">
+                  <span className="font-semibold text-[#552632]">
                     {money(Number(selectedInvoice.package_price), selectedInvoice.currency)}
                   </span>
                 </div>
 
-                <div className="flex justify-between text-sm">
+                <div className="flex justify-between gap-3 text-sm">
                   <span className="text-[#98747D]">Total Paid</span>
                   <span className="font-semibold text-green-700">
                     {money(paidAmount, selectedInvoice.currency)}
                   </span>
                 </div>
 
-                <div className="flex justify-between border-t border-[#EAE1E3] pt-3 text-sm">
+                <div className="flex justify-between gap-3 border-t border-[#EAE1E3] pt-3">
                   <span className="font-semibold text-[#552632]">
                     Outstanding
                   </span>
-                  <span className="font-bold text-[#963E50]">
+                  <span className="text-lg font-bold text-[#963E50]">
                     {money(outstanding, selectedInvoice.currency)}
                   </span>
                 </div>
-
-                {outstanding > 0 &&
-                  selectedInvoice.status !== "cancelled" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaymentMessage("");
-                        setPaymentForm({
-                          amount: outstanding.toFixed(2),
-                          payment_method: "UPI",
-                          transaction_reference: "",
-                          payment_date: new Date().toISOString().slice(0, 10),
-                          note: "",
-                        });
-                        setShowPaymentForm(true);
-                      }}
-                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white"
-                    >
-                      <Plus size={16} />
-                      Record Payment
-                    </button>
-                  )}
               </div>
+
+              {outstanding > 0 && selectedInvoice.status !== "cancelled" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMessage("");
+                    setPaymentForm({
+                      amount: outstanding.toFixed(2),
+                      payment_method: "UPI",
+                      transaction_reference: "",
+                      payment_date: new Date().toISOString().slice(0, 10),
+                      note: "",
+                    });
+                    setShowPaymentForm(true);
+                  }}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#552632] px-4 py-3 font-semibold text-white"
+                >
+                  <Plus size={17} />
+                  Record Payment
+                </button>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* PAYMENT HISTORY */}
+        {(() => {
+          const invoicePayments = payments
+            .filter(p => p.invoice_id === selectedInvoice.id)
+            .sort((a, b) =>
+              (b.payment_date || "").localeCompare(a.payment_date || "")
             );
-          })()}
 
-            
-          {/* PAYMENT HISTORY */}
-          {(() => {
-            const invoicePayments = payments
-              .filter(p => p.invoice_id === selectedInvoice.id)
-              .sort((a, b) =>
-                (b.payment_date || "").localeCompare(a.payment_date || "")
-              );
+          return (
+            <div className="rounded-2xl border border-[#E1D6D9] bg-white p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h4 className="font-semibold text-[#552632]">
+                    Payment History
+                  </h4>
+                  <p className="mt-1 text-xs text-[#98747D]">
+                    {invoicePayments.length} payment record(s)
+                  </p>
+                </div>
+                <Receipt size={20} className="text-[#963E50]" />
+              </div>
 
-            return (
-              <div className="mt-5 rounded-2xl border border-[#E1D6D9] bg-white p-4">
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <div>
-                    <h4 className="font-semibold text-[#552632]">
-                      Payment History
-                    </h4>
-                    <p className="mt-1 text-xs text-[#98747D]">
-                      {invoicePayments.length} payment record(s)
-                    </p>
-                  </div>
-                  <Receipt size={20} className="text-[#963E50]" />
+              {invoicePayments.length === 0 ? (
+                <p className="rounded-xl bg-[#F7F1F2] p-4 text-center text-sm text-[#98747D]">
+                  No payments recorded for this invoice yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {invoicePayments.map((payment, index) => (
+                    <div
+                      key={payment.id}
+                      className="rounded-xl border border-[#EAE1E3] bg-[#FBF9F9] p-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#552632]">
+                            Installment #{invoicePayments.length - index}
+                          </p>
+                          <p className="mt-1 text-xs text-[#98747D]">
+                            {formatDate(payment.payment_date)}
+                          </p>
+                        </div>
+
+                        <span className="shrink-0 text-sm font-bold text-green-700">
+                          {money(Number(payment.amount), payment.currency || selectedInvoice.currency)}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                        <span className="rounded-full bg-[#F0E5E7] px-3 py-1 text-[#702F40]">
+                          {payment.payment_method || "Not specified"}
+                        </span>
+                        <span className="rounded-full bg-[#E7F0E8] px-3 py-1 text-[#416A4A]">
+                          {payment.status}
+                        </span>
+                      </div>
+
+                      {payment.transaction_reference && (
+                        <p className="mt-2 break-all text-xs text-[#70545D]">
+                          Transaction ID: {payment.transaction_reference}
+                        </p>
+                      )}
+
+                      {payment.note && (
+                        <p className="mt-1 break-words text-xs text-[#98747D]">
+                          Note: {payment.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* DOWNLOAD PDF */}
+        <button
+          type="button"
+          onClick={() => {
+            const client = clients.find(
+              c => c.id === selectedInvoice.client_id
+            );
+
+            const invoicePayments = payments.filter(
+              p =>
+                p.invoice_id === selectedInvoice.id &&
+                p.status === "paid"
+            );
+
+            const paidAmount = invoicePayments.reduce(
+              (sum, p) => sum + Number(p.amount || 0),
+              0
+            );
+
+            const balance = Math.max(
+              0,
+              Number(selectedInvoice.package_price) - paidAmount
+            );
+
+            const paymentRows = invoicePayments.map(p => `
+              <tr>
+                <td>${formatDate(p.payment_date)}</td>
+                <td>${p.payment_method || "N/A"}</td>
+                <td>${p.transaction_reference || "N/A"}</td>
+                <td>${money(Number(p.amount), p.currency || selectedInvoice.currency)}</td>
+              </tr>
+            `).join("");
+
+            const html = `
+              <!DOCTYPE html>
+              <html>
+              <head>
+                <title>${selectedInvoice.invoice_number}</title>
+                <style>
+                  body { font-family: Arial,sans-serif; padding:30px; color:#222; }
+                  .header { border-bottom:4px solid #963E50; padding-bottom:20px; }
+                  .brand { color:#963E50; font-size:27px; font-weight:bold; }
+                  .section { margin-top:25px; }
+                  .row { display:flex; justify-content:space-between; gap:15px; padding:12px; background:#f7f1f2; margin:6px 0; }
+                  table { width:100%; border-collapse:collapse; margin-top:15px; }
+                  th,td { border:1px solid #ddd; padding:9px; text-align:left; font-size:11px; }
+                  th { background:#552632; color:white; }
+                  .total { font-size:19px; font-weight:bold; color:#552632; }
+                  .footer { margin-top:40px; border-top:1px solid #ddd; padding-top:15px; font-size:12px; color:#777; }
+                  @media print { body { padding:10px; } }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <div class="brand">COLLABCONNECT</div>
+                  <p>Social Media Management & Digital Growth</p>
+                  <h2>INVOICE</h2>
+                  <strong>${selectedInvoice.invoice_number}</strong>
                 </div>
 
-                {invoicePayments.length === 0 ? (
-                  <p className="rounded-xl bg-[#F7F1F2] p-4 text-center text-sm text-[#98747D]">
-                    No payments recorded for this invoice yet.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {invoicePayments.map((payment, index) => (
-                      <div
-                        key={payment.id}
-                        className="rounded-xl border border-[#EAE1E3] bg-[#FBF9F9] p-3"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-semibold text-[#552632]">
-                              Installment #{invoicePayments.length - index}
-                            </p>
-                            <p className="mt-1 text-xs text-[#98747D]">
-                              {formatDate(payment.payment_date)}
-                            </p>
-                          </div>
+                <div class="section">
+                  <h3>Bill To</h3>
+                  <p><strong>${client?.name || "Client"}</strong></p>
+                  <p>${client?.email || ""}</p>
+                  <p>${client?.business_name || ""}</p>
+                </div>
 
-                          <span className="text-sm font-bold text-[#416A4A]">
-                            {money(
-                              Number(payment.amount),
-                              payment.currency || selectedInvoice.currency
-                            )}
-                          </span>
-                        </div>
+                <div class="section">
+                  <div class="row"><span>Package</span><strong>${selectedInvoice.package_name}</strong></div>
+                  <div class="row"><span>Billing Period</span><strong>${formatDate(selectedInvoice.billing_period_start)} – ${formatDate(selectedInvoice.billing_period_end)}</strong></div>
+                  <div class="row"><span>Issue Date</span><strong>${formatDate(selectedInvoice.issue_date)}</strong></div>
+                  <div class="row"><span>Due Date</span><strong>${formatDate(selectedInvoice.due_date)}</strong></div>
+                </div>
 
-                        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="rounded-full bg-[#F0E5E7] px-3 py-1 text-[#702F40]">
-                            {payment.payment_method || "Not specified"}
-                          </span>
-                          <span className="rounded-full bg-[#E7F0E8] px-3 py-1 text-[#416A4A]">
-                            {payment.status}
-                          </span>
-                        </div>
+                <div class="section">
+                  <div class="row"><span>Invoice Total</span><strong>${money(Number(selectedInvoice.package_price), selectedInvoice.currency)}</strong></div>
+                  <div class="row"><span>Amount Paid</span><strong>${money(paidAmount, selectedInvoice.currency)}</strong></div>
+                  <div class="row total"><span>Balance Due</span><strong>${money(balance, selectedInvoice.currency)}</strong></div>
+                </div>
 
-                        {payment.transaction_reference && (
-                          <p className="mt-2 break-all text-xs text-[#70545D]">
-                            Transaction ID: {payment.transaction_reference}
-                          </p>
-                        )}
+                <div class="section">
+                  <h3>Payment History</h3>
+                  <table>
+                    <thead>
+                      <tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr>
+                    </thead>
+                    <tbody>
+                      ${paymentRows || '<tr><td colspan="4">No payments recorded.</td></tr>'}
+                    </tbody>
+                  </table>
+                </div>
 
-                        {payment.note && (
-                          <p className="mt-1 break-words text-xs text-[#98747D]">
-                            Note: {payment.note}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+                <div class="section">
+                  <strong>Notes:</strong>
+                  <p>${selectedInvoice.notes || "Thank you for choosing CollabConnect."}</p>
+                </div>
 
-            
-          {/* DOWNLOAD INVOICE PDF */}
-          <button
-            type="button"
-            onClick={() => {
-              const client = clients.find(
-                c => c.id === selectedInvoice.client_id
-              );
+                <div class="footer">
+                  Generated by CollabConnect. Thank you for your business.
+                </div>
+                <script>window.onload = () => window.print();<\/script>
+              </body>
+              </html>
+            `;
 
-              const invoicePayments = payments.filter(
-                p =>
-                  p.invoice_id === selectedInvoice.id &&
-                  p.status === "paid"
-              );
+            const printWindow = window.open("", "_blank");
 
-              const paidAmount = invoicePayments.reduce(
-                (sum, p) => sum + Number(p.amount || 0),
-                0
-              );
+            if (!printWindow) {
+              alert("Please allow pop-ups to download the invoice.");
+              return;
+            }
 
-              const balance = Math.max(
-                0,
-                Number(selectedInvoice.package_price) - paidAmount
-              );
+            printWindow.document.write(html);
+            printWindow.document.close();
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#552632] bg-white px-5 py-3 text-sm font-semibold text-[#552632]"
+        >
+          <Download size={17} />
+          Download / Print Invoice PDF
+        </button>
 
-              const paymentRows = invoicePayments.map(p => `
-                <tr>
-                  <td>${formatDate(p.payment_date)}</td>
-                  <td>${p.payment_method || "N/A"}</td>
-                  <td>${p.transaction_reference || "N/A"}</td>
-                  <td>${money(Number(p.amount), p.currency || selectedInvoice.currency)}</td>
-                </tr>
-              `).join("");
-
-              const html = `
-                <!DOCTYPE html>
-                <html>
-                <head>
-                  <title>${selectedInvoice.invoice_number}</title>
-                  <style>
-                    body { font-family: Arial, sans-serif; padding: 40px; color: #222; }
-                    .header { border-bottom: 4px solid #963E50; padding-bottom: 20px; }
-                    .brand { color: #963E50; font-size: 28px; font-weight: bold; }
-                    .muted { color: #777; font-size: 13px; }
-                    .section { margin-top: 30px; }
-                    .row { display: flex; justify-content: space-between; padding: 12px; background: #f7f1f2; margin: 6px 0; }
-                    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-                    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 12px; }
-                    th { background: #552632; color: white; }
-                    .total { font-size: 20px; font-weight: bold; color: #552632; }
-                    .footer { margin-top: 50px; border-top: 1px solid #ddd; padding-top: 15px; font-size: 12px; color: #777; }
-                    @media print { body { padding: 15px; } }
-                  </style>
-                </head>
-                <body>
-                  <div class="header">
-                    <div class="brand">COLLABCONNECT</div>
-                    <p class="muted">Social Media Management & Digital Growth</p>
-                    <h2>INVOICE</h2>
-                    <strong>${selectedInvoice.invoice_number}</strong>
-                  </div>
-
-                  <div class="section">
-                    <h3>Bill To</h3>
-                    <p><strong>${client?.name || "Client"}</strong></p>
-                    <p>${client?.email || ""}</p>
-                    <p>${client?.business_name || ""}</p>
-                  </div>
-
-                  <div class="section">
-                    <div class="row"><span>Package</span><strong>${selectedInvoice.package_name}</strong></div>
-                    <div class="row"><span>Billing Period</span><strong>${formatDate(selectedInvoice.billing_period_start)} – ${formatDate(selectedInvoice.billing_period_end)}</strong></div>
-                    <div class="row"><span>Issue Date</span><strong>${formatDate(selectedInvoice.issue_date)}</strong></div>
-                    <div class="row"><span>Due Date</span><strong>${formatDate(selectedInvoice.due_date)}</strong></div>
-                  </div>
-
-                  <div class="section">
-                    <div class="row"><span>Invoice Total</span><strong>${money(Number(selectedInvoice.package_price), selectedInvoice.currency)}</strong></div>
-                    <div class="row"><span>Amount Paid</span><strong>${money(paidAmount, selectedInvoice.currency)}</strong></div>
-                    <div class="row total"><span>Balance Due</span><strong>${money(balance, selectedInvoice.currency)}</strong></div>
-                  </div>
-
-                  <div class="section">
-                    <h3>Payment History</h3>
-                    <table>
-                      <thead>
-                        <tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr>
-                      </thead>
-                      <tbody>
-                        ${paymentRows || '<tr><td colspan="4">No payments recorded.</td></tr>'}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div class="section">
-                    <strong>Notes:</strong>
-                    <p>${selectedInvoice.notes || "Thank you for choosing CollabConnect."}</p>
-                  </div>
-
-                  <div class="footer">
-                    Generated by CollabConnect. Thank you for your business.
-                  </div>
-                  <script>window.onload = () => window.print();<\/script>
-                </body>
-                </html>
-              `;
-
-              const printWindow = window.open("", "_blank");
-
-              if (!printWindow) {
-                alert("Please allow pop-ups to download the invoice.");
-                return;
-              }
-
-              printWindow.document.write(html);
-              printWindow.document.close();
-            }}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#552632] bg-white px-5 py-3 text-sm font-semibold text-[#552632]"
-          >
-            <Download size={17} />
-            Download / Print Invoice PDF
-          </button>
-
-
-          {/* SEND INVOICE EMAIL */}
+        {/* SEND EMAIL */}
+        <div className="rounded-2xl border border-[#E1D6D9] bg-white p-4">
           <button
             type="button"
             disabled={sendingInvoiceEmail}
             onClick={() => sendInvoiceEmail(selectedInvoice)}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
           >
             {sendingInvoiceEmail ? (
               <Loader2 size={17} className="animate-spin" />
@@ -2579,13 +2643,12 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
           </button>
 
           {emailMessage && (
-            <p className="mt-2 rounded-xl bg-[#F3ECEE] p-3 text-sm text-[#702F40]">
+            <p className="mt-3 break-words rounded-xl bg-[#F3ECEE] p-3 text-sm text-[#702F40]">
               {emailMessage}
             </p>
           )}
 
-            
-          <div className="mt-3 rounded-xl border border-[#E1D6D9] bg-white p-3">
+          <div className="mt-3 rounded-xl bg-[#F7F1F2] p-3">
             <p className="text-sm font-semibold text-[#552632]">
               Email Delivery Status
             </p>
@@ -2597,210 +2660,220 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                 Sent: {formatDate(selectedInvoice.email_sent_at)}
               </p>
             )}
+            {selectedInvoice.email_error && (
+              <p className="mt-1 break-words text-xs text-red-600">
+                Error: {selectedInvoice.email_error}
+              </p>
+            )}
           </div>
+        </div>
 
+        {/* PAYMENT FORM */}
+        {showPaymentForm && (
+          <form
+            onSubmit={async e => {
+              e.preventDefault();
+              if (savingPayment) return;
 
-          {/* PAYMENT FORM */}
-          {showPaymentForm && (
-            <form
-              onSubmit={async e => {
-                e.preventDefault();
-                if (savingPayment) return;
+              setSavingPayment(true);
+              setPaymentMessage("");
 
-                setSavingPayment(true);
-                setPaymentMessage("");
+              const result = await recordInvoicePayment({
+                invoice_id: selectedInvoice.id,
+                amount: Number(paymentForm.amount),
+                payment_method: paymentForm.payment_method,
+                transaction_reference: paymentForm.transaction_reference,
+                payment_date: paymentForm.payment_date,
+                note: paymentForm.note,
+              });
 
-                const result = await recordInvoicePayment({
-                  invoice_id: selectedInvoice.id,
-                  amount: Number(paymentForm.amount),
-                  payment_method: paymentForm.payment_method,
-                  transaction_reference: paymentForm.transaction_reference,
-                  payment_date: paymentForm.payment_date,
-                  note: paymentForm.note,
+              setPaymentMessage(result.message);
+              setSavingPayment(false);
+
+              if (result.success) {
+                setShowPaymentForm(false);
+                setPaymentForm({
+                  amount: "",
+                  payment_method: "UPI",
+                  transaction_reference: "",
+                  payment_date: new Date().toISOString().slice(0, 10),
+                  note: "",
                 });
-
-                setPaymentMessage(result.message);
-                setSavingPayment(false);
-
-                if (result.success) {
-                  setShowPaymentForm(false);
-                  setPaymentForm({
-                    amount: "",
-                    payment_method: "UPI",
-                    transaction_reference: "",
-                    payment_date: new Date().toISOString().slice(0, 10),
-                    note: "",
-                  });
-                }
-              }}
-              className="mt-4 space-y-4 rounded-2xl border border-[#E1D6D9] bg-[#F7F1F2] p-4"
-            >
+              }
+            }}
+            className="space-y-4 rounded-2xl border border-[#E1D6D9] bg-[#F7F1F2] p-4"
+          >
+            <div>
               <h4 className="font-semibold text-[#552632]">
                 Record Installment
               </h4>
+              <p className="mt-1 text-xs text-[#98747D]">
+                Record a verified client payment.
+              </p>
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#70545D]">
-                  Payment Amount *
-                </label>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  required
-                  value={paymentForm.amount}
-                  onChange={e =>
-                    setPaymentForm(prev => ({
-                      ...prev,
-                      amount: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
-                  placeholder="Enter amount"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                Payment Amount *
+              </label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                value={paymentForm.amount}
+                onChange={e =>
+                  setPaymentForm(prev => ({
+                    ...prev,
+                    amount: e.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                placeholder="Enter amount"
+              />
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#70545D]">
-                  Payment Method *
-                </label>
-                <select
-                  required
-                  value={paymentForm.payment_method}
-                  onChange={e =>
-                    setPaymentForm(prev => ({
-                      ...prev,
-                      payment_method: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
-                >
-                  <option value="UPI">UPI</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
-                  <option value="Cash">Cash</option>
-                  <option value="Card">Card</option>
-                  <option value="PayPal">PayPal</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                Payment Method *
+              </label>
+              <select
+                required
+                value={paymentForm.payment_method}
+                onChange={e =>
+                  setPaymentForm(prev => ({
+                    ...prev,
+                    payment_method: e.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+              >
+                <option value="UPI">UPI</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Cash">Cash</option>
+                <option value="Card">Card</option>
+                <option value="PayPal">PayPal</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#70545D]">
-                  Payment Date *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={paymentForm.payment_date}
-                  onChange={e =>
-                    setPaymentForm(prev => ({
-                      ...prev,
-                      payment_date: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                Payment Date *
+              </label>
+              <input
+                type="date"
+                required
+                value={paymentForm.payment_date}
+                onChange={e =>
+                  setPaymentForm(prev => ({
+                    ...prev,
+                    payment_date: e.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+              />
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#70545D]">
-                  Transaction Reference
-                </label>
-                <input
-                  value={paymentForm.transaction_reference}
-                  onChange={e =>
-                    setPaymentForm(prev => ({
-                      ...prev,
-                      transaction_reference: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
-                  placeholder="UPI transaction ID (optional)"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                Transaction Reference
+              </label>
+              <input
+                value={paymentForm.transaction_reference}
+                onChange={e =>
+                  setPaymentForm(prev => ({
+                    ...prev,
+                    transaction_reference: e.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                placeholder="Transaction ID (optional)"
+              />
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#70545D]">
-                  Notes
-                </label>
-                <textarea
-                  value={paymentForm.note}
-                  onChange={e =>
-                    setPaymentForm(prev => ({
-                      ...prev,
-                      note: e.target.value,
-                    }))
-                  }
-                  rows={2}
-                  className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
-                  placeholder="Additional payment details..."
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#70545D]">
+                Notes
+              </label>
+              <textarea
+                value={paymentForm.note}
+                onChange={e =>
+                  setPaymentForm(prev => ({
+                    ...prev,
+                    note: e.target.value,
+                  }))
+                }
+                rows={2}
+                className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                placeholder="Additional payment details..."
+              />
+            </div>
 
-              {paymentMessage && (
-                <p className="rounded-xl bg-white p-3 text-sm text-[#702F40]">
-                  {paymentMessage}
-                </p>
-              )}
+            {paymentMessage && (
+              <p className="break-words rounded-xl bg-white p-3 text-sm text-[#702F40]">
+                {paymentMessage}
+              </p>
+            )}
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPaymentForm(false)}
-                  className="flex-1 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm font-semibold"
-                >
-                  Cancel
-                </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPaymentForm(false)}
+                className="flex-1 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm font-semibold"
+              >
+                Cancel
+              </button>
 
-                <button
-                  type="submit"
-                  disabled={savingPayment}
-                  className="flex-1 rounded-xl bg-[#552632] px-3 py-3 text-sm font-semibold text-white disabled:opacity-50"
-                >
-                  {savingPayment ? "Saving..." : "Save Payment"}
-                </button>
-              </div>
-            </form>
-          )}
+              <button
+                type="submit"
+                disabled={savingPayment}
+                className="flex-1 rounded-xl bg-[#552632] px-3 py-3 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {savingPayment ? "Saving..." : "Save Payment"}
+              </button>
+            </div>
+          </form>
+        )}
 
-            <button
-              onClick={() => setSelectedInvoice(null)}
-              className="rounded-xl border border-[#D9CDD1] bg-white p-2"
+        {/* OTHER INVOICE DETAILS */}
+        <div className="space-y-2">
+          {[
+            ["Issue Date", formatDate(selectedInvoice.issue_date)],
+            ["Invoice Notes", selectedInvoice.notes || "No notes"],
+          ].map(([label, value]) => (
+            <div
+              key={label}
+              className="flex flex-col gap-1 rounded-xl bg-[#F3ECEE] p-3 sm:flex-row sm:justify-between"
             >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="mt-5 space-y-3">
-            {[
-              ["Client", clients.find(c => c.id === selectedInvoice.client_id)?.name || "Unknown"],
-              ["Package", selectedInvoice.package_name],
-              ["Amount", money(Number(selectedInvoice.package_price), selectedInvoice.currency)],
-              ["Billing Period", `${formatDate(selectedInvoice.billing_period_start)} – ${formatDate(selectedInvoice.billing_period_end)}`],
-              ["Issue Date", formatDate(selectedInvoice.issue_date)],
-              ["Due Date", formatDate(selectedInvoice.due_date)],
-              ["Status", selectedInvoice.status.replace("_", " ")],
-              ["Notes", selectedInvoice.notes || "No notes"],
-            ].map(([label, value]) => (
-              <div key={label} className="flex flex-col justify-between gap-1 rounded-xl bg-[#F3ECEE] p-3 sm:flex-row">
-                <span className="text-xs text-[#98747D]">{label}</span>
-                <span className="break-words text-sm font-semibold text-[#552632] sm:text-right">{value}</span>
-              </div>
-            ))}
-          </div>
-
-          <button
-            onClick={() => setSelectedInvoice(null)}
-            className="mt-6 w-full rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white"
-          >
-            Close
-          </button>
+              <span className="text-xs text-[#98747D]">{label}</span>
+              <span className="break-words text-sm font-semibold text-[#552632] sm:text-right">
+                {value}
+              </span>
+            </div>
+          ))}
         </div>
-      </div>
-    )}
 
+      </div>
+
+      {/* FOOTER */}
+      <div className="shrink-0 border-t border-[#E8DFE1] bg-[#FBF9F9] p-4">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedInvoice(null);
+            setShowPaymentForm(false);
+          }}
+          className="w-full rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#552632]"
+        >
+          Close Invoice
+        </button>
+      </div>
+
+    </div>
   </div>
 )}
+
 
           
           {/* PACKAGE MANAGEMENT */}

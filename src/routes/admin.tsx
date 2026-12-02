@@ -11,6 +11,7 @@ import {
   LogOut, Loader2, AlertCircle, RefreshCw, FileText,
     Pencil, Trash2, ExternalLink, KeyRound, ShieldAlert,
   Mail, Download, Eye, Receipt, Send,
+  Wallet, TrendingUp, CalendarClock, History,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
@@ -125,6 +126,42 @@ type InvoiceRecord = {
   updated_at: string;
 };
 
+type ExpenseRecord = {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  currency: string;
+  expense_date: string;
+  is_recurring: boolean;
+  recurring_frequency: string | null;
+  vendor: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+type FollowupRecord = {
+  id: string;
+  client_id: string;
+  title: string;
+  followup_date: string;
+  followup_type: string;
+  status: string;
+  notes: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
+
+type CommunicationRecord = {
+  id: string;
+  client_id: string;
+  communication_type: string;
+  subject: string | null;
+  message: string;
+  communication_date: string;
+  created_at: string;
+};
+
 type ClientView = {
   id: string;
   name: string;
@@ -180,7 +217,8 @@ const navigation = [
   { label: "Content Management", icon: Clapperboard },
   
   { label: "Payments", icon: CreditCard },
-  
+  { label: "Business Reports", icon: BarChart3 },
+  { label: "Client CRM", icon: CalendarClock },
 ];
 
 const emptyClient = {
@@ -281,6 +319,28 @@ function AdminDashboard() {
   const [content, setContent] = useState<ContentRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [followups, setFollowups] = useState<FollowupRecord[]>([]);
+  const [communications, setCommunications] = useState<CommunicationRecord[]>([]);
+  const [exchangeRate, setExchangeRate] = useState("0");
+  const [expenseMessage, setExpenseMessage] = useState("");
+  const [savingExpense, setSavingExpense] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({
+    title: "", category: "Software", amount: "", currency: "INR",
+    expense_date: new Date().toISOString().slice(0, 10), is_recurring: false,
+    recurring_frequency: "monthly", vendor: "", notes: "",
+  });
+  const [crmMessage, setCrmMessage] = useState("");
+  const [savingFollowup, setSavingFollowup] = useState(false);
+  const [savingCommunication, setSavingCommunication] = useState(false);
+  const [followupForm, setFollowupForm] = useState({
+    client_id: "", title: "", followup_date: new Date().toISOString().slice(0, 10),
+    followup_type: "General", notes: "",
+  });
+  const [communicationForm, setCommunicationForm] = useState({
+    client_id: "", communication_type: "whatsapp", subject: "", message: "",
+    communication_date: new Date().toISOString().slice(0, 10),
+  });
 
 const [showCreateInvoice, setShowCreateInvoice] = useState(false);
 const [savingInvoice, setSavingInvoice] = useState(false);
@@ -373,7 +433,7 @@ const [invoiceForm, setInvoiceForm] = useState({
     try {
       const supabase = createSupabaseClient() as any;
 
-      const [cr, pr, ir, payr, cpr, invr] = await Promise.all([
+      const [cr, pr, ir, payr, cpr, invr, exr, fur, comr] = await Promise.all([
         supabase.from("clients").select(
           "id,name,email,phone,package_id,start_date,expiry_date,status,business_name,notes,package_price,agreed_price,currency,discount_note"
         ).order("created_at", { ascending: false }),
@@ -393,9 +453,12 @@ const [invoiceForm, setInvoiceForm] = useState({
           .order("created_at", { ascending: false }),
         supabase.from("invoices").select("*")
   .order("created_at", { ascending: false }),
+        supabase.from("agency_expenses").select("*").order("expense_date", { ascending: false }),
+        supabase.from("client_followups").select("*").order("followup_date", { ascending: true }),
+        supabase.from("client_communications").select("*").order("communication_date", { ascending: false }),
       ]);
 
-      const firstError = cr.error || pr.error || ir.error || payr.error || cpr.error || invr.error;
+      const firstError = cr.error || pr.error || ir.error || payr.error || cpr.error || invr.error || exr.error || fur.error || comr.error;
       if (firstError) throw firstError;
 
       const clientRows = (cr.data ?? []) as ClientRecord[];
@@ -404,8 +467,14 @@ const [invoiceForm, setInvoiceForm] = useState({
       const paymentRows = (payr.data ?? []) as PaymentRecord[];
       const clientPackageRows = (cpr.data ?? []) as ClientPackageRecord[];
       const invoiceRows = (invr.data ?? []) as InvoiceRecord[];
+      const expenseRows = (exr.data ?? []) as ExpenseRecord[];
+      const followupRows = (fur.data ?? []) as FollowupRecord[];
+      const communicationRows = (comr.data ?? []) as CommunicationRecord[];
 
       setClientPackages(clientPackageRows);
+      setExpenses(expenseRows);
+      setFollowups(followupRows);
+      setCommunications(communicationRows);
 
       const packageMap = new Map(packageRows.map((p) => [p.id, p]));
       const latestPackageByClient = new Map<string, ClientPackageRecord>();
@@ -818,6 +887,114 @@ const [invoiceForm, setInvoiceForm] = useState({
     } finally {
       setSavingClient(false);
     }
+  }
+
+  async function saveExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingExpense) return;
+    const amount = Number(expenseForm.amount);
+    if (!expenseForm.title.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setExpenseMessage("Enter an expense title and a valid amount greater than zero.");
+      return;
+    }
+    setSavingExpense(true);
+    setExpenseMessage("");
+    try {
+      const supabase = createSupabaseClient() as any;
+      const { error } = await supabase.from("agency_expenses").insert({
+        title: expenseForm.title.trim(), category: expenseForm.category,
+        amount, currency: expenseForm.currency, expense_date: expenseForm.expense_date,
+        is_recurring: expenseForm.is_recurring,
+        recurring_frequency: expenseForm.is_recurring ? expenseForm.recurring_frequency : null,
+        vendor: expenseForm.vendor.trim() || null, notes: expenseForm.notes.trim() || null,
+      });
+      if (error) throw error;
+      setExpenseForm({ title: "", category: "Software", amount: "", currency: "INR", expense_date: new Date().toISOString().slice(0, 10), is_recurring: false, recurring_frequency: "monthly", vendor: "", notes: "" });
+      setExpenseMessage("Expense saved successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setExpenseMessage(getErrorMessage(err));
+    } finally {
+      setSavingExpense(false);
+    }
+  }
+
+  async function saveFollowup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingFollowup) return;
+    if (!followupForm.client_id || !followupForm.title.trim() || !followupForm.followup_date) {
+      setCrmMessage("Select a client and enter a follow-up title and date.");
+      return;
+    }
+    setSavingFollowup(true);
+    setCrmMessage("");
+    try {
+      const supabase = createSupabaseClient() as any;
+      const { error } = await supabase.from("client_followups").insert({
+        client_id: followupForm.client_id, title: followupForm.title.trim(),
+        followup_date: followupForm.followup_date, followup_type: followupForm.followup_type,
+        status: "pending", notes: followupForm.notes.trim() || null,
+      });
+      if (error) throw error;
+      setFollowupForm({ client_id: "", title: "", followup_date: new Date().toISOString().slice(0, 10), followup_type: "General", notes: "" });
+      setCrmMessage("Follow-up added successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setCrmMessage(getErrorMessage(err));
+    } finally {
+      setSavingFollowup(false);
+    }
+  }
+
+  async function saveCommunication(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (savingCommunication) return;
+    if (!communicationForm.client_id || !communicationForm.message.trim()) {
+      setCrmMessage("Select a client and enter a communication note.");
+      return;
+    }
+    setSavingCommunication(true);
+    setCrmMessage("");
+    try {
+      const supabase = createSupabaseClient() as any;
+      const { error } = await supabase.from("client_communications").insert({
+        client_id: communicationForm.client_id,
+        communication_type: communicationForm.communication_type,
+        subject: communicationForm.subject.trim() || null,
+        message: communicationForm.message.trim(),
+        communication_date: communicationForm.communication_date,
+      });
+      if (error) throw error;
+      setCommunicationForm({ client_id: "", communication_type: "whatsapp", subject: "", message: "", communication_date: new Date().toISOString().slice(0, 10) });
+      setCrmMessage("Communication logged successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setCrmMessage(getErrorMessage(err));
+    } finally {
+      setSavingCommunication(false);
+    }
+  }
+
+  async function completeFollowup(item: FollowupRecord) {
+    try {
+      const supabase = createSupabaseClient() as any;
+      const { error } = await supabase.from("client_followups").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", item.id);
+      if (error) throw error;
+      await loadDashboard();
+    } catch (err) {
+      setCrmMessage(getErrorMessage(err));
+    }
+  }
+
+  function exportCsv(filename: string, rows: (string | number)[][]) {
+    const csv = rows.map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   async function handleLogout() {
@@ -1540,6 +1717,59 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
         return totals;
       }, {} as Record<string, number>);
   }, [payments]);
+
+  const paidPayments = payments.filter((payment) => payment.status?.toLowerCase() === "paid");
+  const paidRevenue = paidPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const revenueByCurrency = paidPayments.reduce((acc, payment) => {
+    const currency = payment.currency || "INR";
+    acc[currency] = (acc[currency] || 0) + Number(payment.amount || 0);
+    return acc;
+  }, {} as Record<string, number>);
+  const expenseByCurrency = expenses.reduce((acc, expense) => {
+    const currency = expense.currency || "INR";
+    acc[currency] = (acc[currency] || 0) + Number(expense.amount || 0);
+    return acc;
+  }, {} as Record<string, number>);
+  const exchange = Number(exchangeRate);
+  const convertedRevenueINR = (revenueByCurrency.INR || 0) + (revenueByCurrency.USD || 0) * (Number.isFinite(exchange) ? exchange : 0);
+  const convertedExpensesINR = (expenseByCurrency.INR || 0) + (expenseByCurrency.USD || 0) * (Number.isFinite(exchange) ? exchange : 0);
+  const reportMonths = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date();
+    date.setDate(1);
+    date.setMonth(date.getMonth() - (5 - index));
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const monthPayments = paidPayments.filter((payment) => (payment.paid_at || payment.payment_date || "").slice(0, 7) === key);
+    const monthExpenses = expenses.filter((expense) => (expense.expense_date || "").slice(0, 7) === key);
+    const sumCurrency = (items: { amount: number; currency?: string | null }[], currency: string) => items.filter((item) => (item.currency || "INR") === currency).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    return { key, label: date.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }), inrRevenue: sumCurrency(monthPayments, "INR"), usdRevenue: sumCurrency(monthPayments, "USD"), inrExpenses: sumCurrency(monthExpenses, "INR"), usdExpenses: sumCurrency(monthExpenses, "USD") };
+  });
+  const clientRevenueRows = clients.map((client) => ({
+    client,
+    revenue: paidPayments.filter((payment) => payment.client_id === client.id && (payment.currency || "INR") === (client.currency || "INR")).reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
+    paymentCount: paidPayments.filter((payment) => payment.client_id === client.id).length,
+  })).sort((a, b) => b.revenue - a.revenue);
+  const paidClientIds = new Set(paidPayments.map((payment) => payment.client_id));
+  const firstPaidMonthByClient = new Map<string, string>();
+  paidPayments.forEach((payment) => {
+    const date = (payment.paid_at || payment.payment_date || "").slice(0, 10);
+    if (!date) return;
+    const previous = firstPaidMonthByClient.get(payment.client_id);
+    if (!previous || date < previous) firstPaidMonthByClient.set(payment.client_id, date);
+  });
+  const currentMonthKey = new Date().toISOString().slice(0, 7);
+  const newClientsCount = clients.filter((client) => (firstPaidMonthByClient.get(client.id) || "").slice(0, 7) === currentMonthKey).length;
+  const returningClientsCount = clients.filter((client) => {
+    const firstPaid = firstPaidMonthByClient.get(client.id);
+    return Boolean(firstPaid && firstPaid.slice(0, 7) < currentMonthKey);
+  }).length;
+  const noPaidHistoryCount = clients.filter((client) => !paidClientIds.has(client.id)).length;
+  const indiaClientCount = clients.filter((client) => (client.currency || "INR") === "INR").length;
+  const internationalClientCount = clients.filter((client) => (client.currency || "INR") !== "INR").length;
+  const clientLifetimeValue = clients.map((client) => ({
+    client,
+    value: paidPayments.filter((payment) => payment.client_id === client.id && (payment.currency || "INR") === (client.currency || "INR")).reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
+  })).sort((a, b) => b.value - a.value);
+  const upcomingFollowups = followups.filter((item) => item.status !== "completed");
 
   const filteredClients = clients.filter((c) => {
     const term = search.toLowerCase();
@@ -3094,6 +3324,81 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
 )}
 
           
+          {/* BUSINESS REPORTS */}
+          {activeSection === "Business Reports" && (
+            <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
+              <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">Agency analytics</p>
+                  <h2 className="font-display text-3xl font-semibold sm:text-4xl">Business Reports</h2>
+                  <p className="mt-2 text-sm text-[#70545D]">Collected payments and recorded expenses, not invoice face value.</p>
+                </div>
+                <button onClick={() => exportCsv(`collabconnect-financial-report-${new Date().toISOString().slice(0,10)}.csv`, [["Date","Type","Client / Expense","Currency","Amount"], ...paidPayments.map(p => [p.paid_at || p.payment_date || "", "Revenue", clients.find(c => c.id === p.client_id)?.name || "Client", p.currency || "INR", p.amount]), ...expenses.map(e => [e.expense_date, "Expense", e.title, e.currency, e.amount])])} className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white"><Download size={17} /> Export CSV</button>
+              </section>
+
+              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard title="Collected Revenue · INR" value={money(revenueByCurrency.INR || 0, "INR")} detail="Verified paid payments" icon={<TrendingUp size={20} />} trend="Cash received" />
+                <StatCard title="Collected Revenue · USD" value={money(revenueByCurrency.USD || 0, "USD")} detail="Verified paid payments" icon={<CreditCard size={20} />} trend="International" />
+                <StatCard title="Expenses · INR" value={money(expenseByCurrency.INR || 0, "INR")} detail="Recorded expenses" icon={<Wallet size={20} />} trend="Manual + recurring records" />
+                <StatCard title="Expenses · USD" value={money(expenseByCurrency.USD || 0, "USD")} detail="Recorded expenses" icon={<Wallet size={20} />} trend="Manual + recurring records" />
+              </section>
+
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                  <div><h3 className="font-display text-2xl font-semibold">INR Equivalent & Profit</h3><p className="mt-1 text-xs text-[#98747D]">Enter the USD to INR rate to calculate the combined total. Rate is not assumed automatically.</p></div>
+                  <label className="text-xs font-semibold text-[#552632]">1 USD = ₹ <input type="number" min="0" step="0.01" value={exchangeRate} onChange={e => setExchangeRate(e.target.value)} placeholder="Enter rate" className="ml-2 w-32 rounded-xl border border-[#D9CDD1] bg-white px-3 py-2 text-sm" /></label>
+                </div>
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl bg-[#F3ECEE] p-4"><p className="text-xs text-[#805E68]">Revenue equivalent</p><p className="mt-2 text-xl font-semibold text-[#552632]">{money(convertedRevenueINR, "INR")}</p></div>
+                  <div className="rounded-xl bg-[#F3ECEE] p-4"><p className="text-xs text-[#805E68]">Expense equivalent</p><p className="mt-2 text-xl font-semibold text-[#552632]">{money(convertedExpensesINR, "INR")}</p></div>
+                  <div className="rounded-xl bg-[#F0E5E7] p-4"><p className="text-xs text-[#805E68]">Estimated profit</p><p className="mt-2 text-xl font-semibold text-[#552632]">{exchange > 0 ? money(convertedRevenueINR - convertedExpensesINR, "INR") : "Set exchange rate"}</p></div>
+                </div>
+                <p className="mt-3 text-[11px] text-[#98747D]">Profit is an estimate based only on recorded expenses and paid payment entries. Recurring expenses are not auto-generated; add each occurrence when paid.</p>
+              </section>
+
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
+                <h3 className="font-display text-2xl font-semibold">Monthly Revenue & Expenses</h3>
+                <div className="mt-5 space-y-4">
+                  {reportMonths.map(month => {
+                    const rev = month.inrRevenue + month.usdRevenue * (exchange > 0 ? exchange : 0);
+                    const exp = month.inrExpenses + month.usdExpenses * (exchange > 0 ? exchange : 0);
+                    const max = Math.max(1, ...reportMonths.map(m => m.inrRevenue + m.usdRevenue * (exchange > 0 ? exchange : 0)), ...reportMonths.map(m => m.inrExpenses + m.usdExpenses * (exchange > 0 ? exchange : 0)));
+                    return <div key={month.key} className="grid grid-cols-[58px_1fr] items-center gap-3"><span className="text-xs font-semibold text-[#805E68]">{month.label}</span><div className="space-y-1"><div className="h-3 overflow-hidden rounded-full bg-[#F0E5E7]"><div className="h-full rounded-full bg-[#7A3548]" style={{ width: `${Math.max(0, rev / max * 100)}%` }} /></div><div className="h-2 overflow-hidden rounded-full bg-[#F0E5E7]"><div className="h-full rounded-full bg-[#B9A18A]" style={{ width: `${Math.max(0, exp / max * 100)}%` }} /></div><p className="text-[10px] text-[#98747D]">Revenue {money(month.inrRevenue,"INR")} / {money(month.usdRevenue,"USD")} · Expenses {money(month.inrExpenses,"INR")} / {money(month.usdExpenses,"USD")}</p></div></div>;
+                  })}
+                </div>
+                <div className="mt-4 flex flex-wrap gap-4 text-xs text-[#70545D]"><span> <span className="mr-1 inline-block h-2 w-2 rounded-full bg-[#7A3548]" /> Revenue</span><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-[#B9A18A]" /> Expenses</span></div>
+              </section>
+
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><h3 className="font-display text-2xl font-semibold">Client-wise Collected Revenue</h3><button onClick={() => exportCsv("collabconnect-client-revenue.csv", [["Client","Email","Currency","Collected Revenue","Paid Transactions"], ...clientRevenueRows.map(r => [r.client.name,r.client.email,r.client.currency,r.revenue,r.paymentCount])])} className="flex items-center gap-2 text-xs font-semibold text-[#702F40]"><Download size={15}/> Export client CSV</button></div>
+                <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-wider text-[#805E68]"><tr><th className="p-3">Client</th><th className="p-3">Market currency</th><th className="p-3">Collected</th><th className="p-3">Payments</th></tr></thead><tbody className="divide-y divide-[#EAE1E3]">{clientRevenueRows.map(row=><tr key={row.client.id}><td className="p-3"><p className="font-semibold">{row.client.name}</p><p className="text-xs text-[#98747D]">{row.client.brand}</p></td><td className="p-3">{row.client.currency}</td><td className="p-3 font-semibold">{money(row.revenue,row.client.currency)}</td><td className="p-3">{row.paymentCount}</td></tr>)}</tbody></table></div>
+              </section>
+
+              <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Add Agency Expense</h3><form onSubmit={saveExpense} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><input required value={expenseForm.title} onChange={e=>setExpenseForm(p=>({...p,title:e.target.value}))} placeholder="Expense title" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm">{["Software","Marketing","Salary","Freelancer","Internet","Travel","Equipment","Other"].map(v=><option key={v}>{v}</option>)}</select><input required type="number" min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm(p=>({...p,amount:e.target.value}))} placeholder="Amount" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.currency} onChange={e=>setExpenseForm(p=>({...p,currency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option>INR</option><option>USD</option></select><input required type="date" value={expenseForm.expense_date} onChange={e=>setExpenseForm(p=>({...p,expense_date:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><input value={expenseForm.vendor} onChange={e=>setExpenseForm(p=>({...p,vendor:e.target.value}))} placeholder="Vendor (optional)" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><label className="flex items-center gap-2 text-sm text-[#70545D]"><input type="checkbox" checked={expenseForm.is_recurring} onChange={e=>setExpenseForm(p=>({...p,is_recurring:e.target.checked}))}/> Recurring expense</label>{expenseForm.is_recurring&&<select value={expenseForm.recurring_frequency} onChange={e=>setExpenseForm(p=>({...p,recurring_frequency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="weekly">Weekly</option></select>}<textarea value={expenseForm.notes} onChange={e=>setExpenseForm(p=>({...p,notes:e.target.value}))} placeholder="Notes" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm sm:col-span-2"/><button disabled={savingExpense} className="rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{savingExpense?"Saving...":"Save Expense"}</button></form>{expenseMessage&&<p className="mt-3 text-xs text-[#702F40]">{expenseMessage}</p>}</div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Recent Expenses</h3><div className="mt-4 space-y-3">{expenses.slice(0,8).map(exp=><div key={exp.id} className="flex items-center justify-between gap-3 border-b border-[#EAE1E3] pb-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{exp.title}</p><p className="text-xs text-[#98747D]">{formatDate(exp.expense_date)} · {exp.category}{exp.is_recurring?" · Recurring":""}</p></div><p className="shrink-0 text-sm font-semibold">{money(Number(exp.amount),exp.currency)}</p></div>)}{expenses.length===0&&<p className="text-sm text-[#98747D]">No expenses recorded yet.</p>}</div></div>
+              </section>
+            </div>
+          )}
+
+          {/* CLIENT CRM */}
+          {activeSection === "Client CRM" && (
+            <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
+              <section><p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">Relationships workspace</p><h2 className="font-display text-3xl font-semibold sm:text-4xl">Client CRM</h2><p className="mt-2 text-sm text-[#70545D]">Track renewals, lifetime value, follow-ups and every manually logged conversation.</p></section>
+              <section className="grid grid-cols-1 gap-3 sm:grid-cols-3"><StatCard title="Total Clients" value={String(clients.length)} detail="All client records" icon={<Users size={20}/>} trend="Client base"/><StatCard title="New / No Paid History" value={String(newClientsCount)} detail="No paid transactions recorded" icon={<Plus size={20}/>} trend="Needs first conversion"/><StatCard title="Returning / Paid History" value={String(returningClientsCount)} detail="At least one paid transaction" icon={<History size={20}/>} trend="Existing customers"/></section>
+              <section className="grid grid-cols-1 gap-3 sm:grid-cols-3"><StatCard title="India Clients" value={String(indiaClientCount)} detail="INR billing currency" icon={<Users size={20}/>} trend="Domestic"/><StatCard title="International Clients" value={String(internationalClientCount)} detail="Non-INR billing currency" icon={<Users size={20}/>} trend="International"/><StatCard title="No Paid History" value={String(noPaidHistoryCount)} detail="No paid transaction recorded" icon={<Activity size={20}/>} trend="Prospects / unpaid"/></section>
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Renewal Reminders</h3><div className="mt-4 space-y-2">{businessAlerts.upcomingRenewals.map(client=><div key={client.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3"><div><p className="text-sm font-semibold">{client.name}</p><p className="text-xs text-[#98747D]">{client.brand}</p></div><p className="text-xs font-semibold text-[#702F40]">Expires: {client.expiry}</p></div>)}{businessAlerts.upcomingRenewals.length===0&&<p className="text-sm text-[#98747D]">No client renewals due in the next 30 days.</p>}</div></section>
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Client Lifetime Value</h3><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-wider text-[#805E68]"><tr><th className="p-3">Client</th><th className="p-3">Currency</th><th className="p-3">Lifetime collected</th></tr></thead><tbody className="divide-y divide-[#EAE1E3]">{clientLifetimeValue.map(row=><tr key={row.client.id}><td className="p-3 font-semibold">{row.client.name}</td><td className="p-3">{row.client.currency}</td><td className="p-3 font-semibold">{money(row.value,row.client.currency)}</td></tr>)}</tbody></table></div></section>
+              <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Schedule Follow-up</h3><form onSubmit={saveFollowup} className="mt-4 space-y-3"><select required value={followupForm.client_id} onChange={e=>setFollowupForm(p=>({...p,client_id:e.target.value}))} className="w-full rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="">Select client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name} — {c.brand}</option>)}</select><input required value={followupForm.title} onChange={e=>setFollowupForm(p=>({...p,title:e.target.value}))} placeholder="Follow-up title (e.g. Renewal discussion)" className="w-full rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><div className="grid grid-cols-2 gap-3"><input required type="date" value={followupForm.followup_date} onChange={e=>setFollowupForm(p=>({...p,followup_date:e.target.value}))} className="min-w-0 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={followupForm.followup_type} onChange={e=>setFollowupForm(p=>({...p,followup_type:e.target.value}))} className="min-w-0 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option>General</option><option>Renewal</option><option>Payment</option><option>Content</option><option>Feedback</option></select></div><textarea value={followupForm.notes} onChange={e=>setFollowupForm(p=>({...p,notes:e.target.value}))} placeholder="Notes" className="w-full rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><button disabled={savingFollowup} className="w-full rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingFollowup?"Saving...":"Add Follow-up"}</button></form></div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Log Communication</h3><form onSubmit={saveCommunication} className="mt-4 space-y-3"><select required value={communicationForm.client_id} onChange={e=>setCommunicationForm(p=>({...p,client_id:e.target.value}))} className="w-full rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="">Select client</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name} — {c.brand}</option>)}</select><div className="grid grid-cols-2 gap-3"><select value={communicationForm.communication_type} onChange={e=>setCommunicationForm(p=>({...p,communication_type:e.target.value}))} className="min-w-0 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="whatsapp">WhatsApp</option><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option><option value="other">Other</option></select><input type="date" value={communicationForm.communication_date} onChange={e=>setCommunicationForm(p=>({...p,communication_date:e.target.value}))} className="min-w-0 rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/></div><input value={communicationForm.subject} onChange={e=>setCommunicationForm(p=>({...p,subject:e.target.value}))} placeholder="Subject (optional)" className="w-full rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><textarea required value={communicationForm.message} onChange={e=>setCommunicationForm(p=>({...p,message:e.target.value}))} placeholder="Conversation summary / next action" className="w-full rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><button disabled={savingCommunication} className="w-full rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{savingCommunication?"Saving...":"Save Communication Log"}</button></form></div>
+              </section>
+              {crmMessage&&<p className="rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">{crmMessage}</p>}
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Upcoming & Pending Follow-ups</h3><div className="mt-4 space-y-3">{upcomingFollowups.map(item=>{const client=clients.find(c=>c.id===item.client_id);return <div key={item.id} className="flex flex-col justify-between gap-3 rounded-xl border border-[#EAE1E3] bg-white p-4 sm:flex-row sm:items-center"><div><p className="text-sm font-semibold">{item.title}</p><p className="mt-1 text-xs text-[#98747D]">{client?.name||"Unknown client"} · {item.followup_type} · {formatDate(item.followup_date)}</p>{item.notes&&<p className="mt-1 text-xs text-[#70545D]">{item.notes}</p>}</div><button onClick={()=>completeFollowup(item)} className="rounded-lg border border-[#D9CDD1] px-3 py-2 text-xs font-semibold text-[#552632]">Mark completed</button></div>})}{upcomingFollowups.length===0&&<p className="text-sm text-[#98747D]">No pending follow-ups.</p>}</div></section>
+              <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Communication History</h3><div className="mt-4 space-y-3">{communications.slice(0,30).map(item=><div key={item.id} className="rounded-xl border border-[#EAE1E3] bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">{clients.find(c=>c.id===item.client_id)?.name||"Unknown client"} · {item.communication_type}</p><span className="text-xs text-[#98747D]">{formatDate(item.communication_date)}</span></div>{item.subject&&<p className="mt-1 text-xs font-semibold text-[#805E68]">{item.subject}</p>}<p className="mt-2 whitespace-pre-wrap text-sm text-[#70545D]">{item.message}</p></div>)}{communications.length===0&&<p className="text-sm text-[#98747D]">No communication history logged yet.</p>}</div></section>
+            </div>
+          )}
+
           {/* PACKAGE MANAGEMENT */}
           {activeSection === "Packages" && (
             <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">

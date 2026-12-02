@@ -5,7 +5,7 @@ import { getAdminSession } from "../lib/supabase/get-admin-session";
 import { createClient as createSupabaseClient } from "../lib/supabase/client";
 import {
   LayoutDashboard, Users, Package, CalendarDays, CreditCard,
-  BarChart3, Settings, Search, Plus, ArrowUpRight,
+  BarChart3, Search, Plus, ArrowUpRight,
   CheckCircle2, ChevronDown, Menu, X, Instagram,
   Clapperboard, MessageCircle, Activity, Sparkles,
   LogOut, Loader2, AlertCircle, RefreshCw, FileText,
@@ -1147,7 +1147,7 @@ function AdminDashboard() {
                 <p className="text-sm font-semibold">Super Admin</p>
                 <p className="text-xs text-[#98747D]">Founder Account</p>
               </div>
-              <Settings size={18} className="text-[#98747D]" />
+            
             </div>
 
             <button

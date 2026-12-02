@@ -118,6 +118,9 @@ type InvoiceRecord = {
   due_date: string;
   status: "draft" | "pending" | "partially_paid" | "paid" | "cancelled";
   notes: string | null;
+  email_status?: string;
+  email_sent_at?: string | null;
+  email_error?: string | null;
   created_at: string;
   updated_at: string;
 };

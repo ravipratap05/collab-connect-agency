@@ -1229,7 +1229,15 @@ function AdminDashboard() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[900px] text-left">
+                  <table className="w-full min-w-[1100px] table-fixed text-left">
+  <colgroup>
+    <col style={{ width: "24%" }} />
+    <col style={{ width: "19%" }} />
+    <col style={{ width: "19%" }} />
+    <col style={{ width: "16%" }} />
+    <col style={{ width: "11%" }} />
+    <col style={{ width: "11%" }} />
+  </colgroup>
                     <thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-[0.12em] text-[#805E68]">
                       <tr>
                         <th className="px-7 py-4">Client</th>
@@ -1263,10 +1271,22 @@ function AdminDashboard() {
                             </td>
 
                             <td className="px-5 py-5">
-                              <span className="rounded-lg bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">{c.package}</span>
-                              <p className="mt-2 text-xs font-semibold">{money(c.agreedPrice, c.currency)} / month</p>
-                              {c.agreedPrice < c.price && <p className="mt-1 text-[10px] text-[#98747D]">Standard: {money(c.price, c.currency)}</p>}
-                            </td>
+  <div className="flex min-w-0 flex-col items-start">
+    <span className="inline-flex max-w-full whitespace-nowrap rounded-lg bg-[#F0E1E3] px-3 py-1.5 text-xs font-semibold text-[#702F40]">
+      {c.package}
+    </span>
+
+    <p className="mt-2 whitespace-nowrap text-xs font-semibold text-[#321923]">
+      {money(c.agreedPrice, c.currency)} / month
+    </p>
+
+    {c.agreedPrice < c.price && (
+      <p className="mt-1 whitespace-nowrap text-[10px] text-[#98747D]">
+        Standard: {money(c.price, c.currency)}
+      </p>
+    )}
+  </div>
+</td>
 
                             <td className="px-5 py-5">
                               <div className="w-36">

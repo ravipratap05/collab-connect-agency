@@ -994,16 +994,33 @@ const [invoiceForm, setInvoiceForm] = useState({
       const { error: clientError } = await supabase.from("clients").update(clientPayload).eq("id", selectedClient.id);
       if (clientError) throw clientError;
 
-      const snapshot = clientPackages.find((item) => item.client_id === selectedClient.id);
-      if (snapshot) {
-        const { error: packageError } = await supabase.from("client_packages").update({
-          package_name: editClientForm.package_name.trim() || snapshot.package_name,
-          price: prices[1], currency: editClientForm.currency,
-          reels_total: totals[0], stories_total: totals[1], posts_total: totals[2], carousels_total: totals[3],
-          start_date: editClientForm.start_date || null, end_date: editClientForm.expiry_date || null,
-        }).eq("id", snapshot.id);
-        if (packageError) throw packageError;
-      }
+      const snapshot = clientPackages.find(
+  (item) => item.client_id === selectedClient.id
+);
+
+const packagePayload = {
+  client_id: selectedClient.id,
+  package_id: snapshot?.package_id ?? (selectedClient.packageId || null),
+  package_name: editClientForm.package_name.trim() || snapshot?.package_name || selectedClient.package,
+  price: prices[1],
+  currency: editClientForm.currency,
+  reels_total: totals[0],
+  stories_total: totals[1],
+  posts_total: totals[2],
+  carousels_total: totals[3],
+  scope_of_work: snapshot?.scope_of_work ?? null,
+  description: snapshot?.description ?? null,
+  billing_cycle: snapshot?.billing_cycle || "monthly",
+  start_date: editClientForm.start_date || null,
+  end_date: editClientForm.expiry_date || null,
+  is_custom: snapshot?.is_custom ?? true,
+};
+
+const { error: packageError } = await supabase
+  .from("client_packages")
+  .insert(packagePayload);
+
+if (packageError) throw packageError;
       await loadDashboard();
       setSelectedClient({
         ...selectedClient,
@@ -1026,6 +1043,100 @@ const [invoiceForm, setInvoiceForm] = useState({
     }
   }
 
+
+  const createInvoice = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (savingInvoice) return;
+
+    setSavingInvoice(true);
+    setInvoiceMessage("");
+
+    try {
+      if (!invoiceForm.client_id) {
+        throw new Error("Please select a client.");
+      }
+
+      const client = clients.find(
+        (item) => item.id === invoiceForm.client_id
+      );
+
+      if (!client) throw new Error("Client not found.");
+
+      if (
+        !invoiceForm.billing_period_start ||
+        !invoiceForm.billing_period_end ||
+        !invoiceForm.due_date
+      ) {
+        throw new Error("Please complete all billing dates.");
+      }
+
+      if (
+        invoiceForm.billing_period_end <
+        invoiceForm.billing_period_start
+      ) {
+        throw new Error("Billing period end cannot be before start date.");
+      }
+
+      const snapshot = clientPackages.find(
+        (item) => item.client_id === client.id
+      );
+
+      const packageName = snapshot?.package_name || client.package;
+      const packagePrice = Number(
+        snapshot?.price ?? client.agreedPrice
+      );
+      const currency = snapshot?.currency || client.currency || "INR";
+
+      if (!Number.isFinite(packagePrice) || packagePrice < 0) {
+        throw new Error("Invalid package price.");
+      }
+
+      const supabase = createSupabaseClient() as any;
+
+      const invoiceNumber =
+        `CC-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+
+      const { data, error } = await supabase
+        .from("invoices")
+        .insert({
+          client_id: client.id,
+          client_package_id: snapshot?.id ?? null,
+          invoice_number: invoiceNumber,
+          package_name: packageName,
+          package_price: packagePrice,
+          currency,
+          billing_cycle: snapshot?.billing_cycle || "monthly",
+          billing_period_start: invoiceForm.billing_period_start,
+          billing_period_end: invoiceForm.billing_period_end,
+          issue_date: invoiceForm.issue_date,
+          due_date: invoiceForm.due_date,
+          status: "pending",
+          notes: invoiceForm.notes.trim() || null,
+        })
+        .select("*")
+        .single();
+
+      if (error) throw error;
+
+      setInvoices((prev) => [data as InvoiceRecord, ...prev]);
+      setInvoiceMessage("Invoice created successfully.");
+      setInvoiceForm({
+        client_id: "",
+        billing_period_start: "",
+        billing_period_end: "",
+        issue_date: new Date().toISOString().slice(0, 10),
+        due_date: "",
+        notes: "",
+      });
+      setShowCreateInvoice(false);
+    } catch (err) {
+      setInvoiceMessage(getErrorMessage(err));
+    } finally {
+      setSavingInvoice(false);
+    }
+  };
+
+  
   async function updateClientStatus(status: string) {
     if (!selectedClient || savingStatus) return;
 
@@ -1640,6 +1751,392 @@ const [invoiceForm, setInvoiceForm] = useState({
             </div>
           )}
 
+
+
+{/* PAYMENTS & INVOICE MANAGEMENT */}
+{activeSection === "Payments" && (
+  <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
+
+    <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">
+          Finance workspace
+        </p>
+        <h2 className="font-display text-3xl font-semibold sm:text-4xl">
+          Payments & Invoices
+        </h2>
+        <p className="mt-2 text-sm text-[#70545D]">
+          Create invoices and manage client billing records.
+        </p>
+      </div>
+
+      <button
+        onClick={() => {
+          setInvoiceMessage("");
+          setInvoiceForm({
+            client_id: "",
+            billing_period_start: "",
+            billing_period_end: "",
+            issue_date: new Date().toISOString().slice(0, 10),
+            due_date: "",
+            notes: "",
+          });
+          setShowCreateInvoice(true);
+        }}
+        className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white"
+      >
+        <Plus size={17} /> Create Invoice
+      </button>
+    </section>
+
+    {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
+
+    {invoiceMessage && (
+      <p className="break-words rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">
+        {invoiceMessage}
+      </p>
+    )}
+
+    <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <StatCard
+        title="Total Invoices"
+        value={String(invoices.length)}
+        detail="All billing records"
+        icon={<Receipt size={20} />}
+        trend="Invoice database"
+      />
+      <StatCard
+        title="Pending Invoices"
+        value={String(invoices.filter(i => i.status === "pending" || i.status === "partially_paid").length)}
+        detail="Awaiting full payment"
+        icon={<Activity size={20} />}
+        trend="Needs follow-up"
+      />
+      <StatCard
+        title="Paid Invoices"
+        value={String(invoices.filter(i => i.status === "paid").length)}
+        detail="Fully settled"
+        icon={<CheckCircle2 size={20} />}
+        trend="Completed invoices"
+      />
+      <StatCard
+        title="Outstanding Amount"
+        value={money(
+          invoices
+            .filter(i => i.status === "pending" || i.status === "partially_paid")
+            .reduce((sum, i) => sum + Number(i.package_price || 0), 0)
+        )}
+        detail="Invoice value, before installments"
+        icon={<CreditCard size={20} />}
+        trend="Invoice totals"
+      />
+    </section>
+
+    <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
+
+      <div className="flex flex-col justify-between gap-4 border-b border-[#E8DFE1] p-5 sm:flex-row sm:items-center sm:p-7">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">
+            Billing records
+          </p>
+          <h3 className="mt-1 font-display text-2xl font-semibold">
+            All Invoices
+          </h3>
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98747D]" />
+          <input
+            value={invoiceSearch}
+            onChange={e => setInvoiceSearch(e.target.value)}
+            placeholder="Search invoice or client..."
+            className="w-full rounded-xl border border-[#D9CDD1] bg-white py-3 pl-10 pr-3 text-sm outline-none focus:border-[#963E50]"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-[#E8DFE1] px-5 py-4 sm:px-7">
+        {["All", "draft", "pending", "partially_paid", "paid", "cancelled"].map(status => (
+          <button
+            key={status}
+            onClick={() => setInvoiceFilter(status)}
+            className={`rounded-full px-4 py-2 text-xs font-medium ${
+              invoiceFilter === status
+                ? "bg-[#552632] text-white"
+                : "border border-[#E1D6D9] bg-white text-[#70545D]"
+            }`}
+          >
+            {status === "All" ? "All" : status.replace("_", " ")}
+          </button>
+        ))}
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[850px] text-left">
+          <thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-[0.12em] text-[#805E68]">
+            <tr>
+              <th className="px-6 py-4">Invoice</th>
+              <th className="px-5 py-4">Client</th>
+              <th className="px-5 py-4">Package</th>
+              <th className="px-5 py-4">Amount</th>
+              <th className="px-5 py-4">Due Date</th>
+              <th className="px-5 py-4">Status</th>
+              <th className="px-5 py-4">Action</th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-[#EAE1E3]">
+            {invoices
+              .filter(invoice => {
+                const client = clients.find(c => c.id === invoice.client_id);
+                const term = invoiceSearch.toLowerCase();
+
+                const matchesSearch =
+                  invoice.invoice_number.toLowerCase().includes(term) ||
+                  invoice.package_name.toLowerCase().includes(term) ||
+                  (client?.name || "").toLowerCase().includes(term);
+
+                return matchesSearch &&
+                  (invoiceFilter === "All" || invoice.status === invoiceFilter);
+              })
+              .map(invoice => {
+                const client = clients.find(c => c.id === invoice.client_id);
+
+                return (
+                  <tr key={invoice.id} className="hover:bg-[#F7F1F2]">
+                    <td className="px-6 py-4">
+                      <p className="text-sm font-semibold text-[#552632]">
+                        {invoice.invoice_number}
+                      </p>
+                      <p className="mt-1 text-[10px] text-[#98747D]">
+                        Issued {formatDate(invoice.issue_date)}
+                      </p>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <p className="text-sm font-medium">{client?.name || "Unknown client"}</p>
+                      <p className="mt-1 text-[10px] text-[#98747D]">{client?.email || ""}</p>
+                    </td>
+
+                    <td className="px-5 py-4 text-sm">{invoice.package_name}</td>
+
+                    <td className="px-5 py-4 text-sm font-semibold">
+                      {money(Number(invoice.package_price), invoice.currency)}
+                    </td>
+
+                    <td className="px-5 py-4 text-xs">{formatDate(invoice.due_date)}</td>
+
+                    <td className="px-5 py-4">
+                      <span className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${
+                        invoice.status === "paid"
+                          ? "bg-[#E7F0E8] text-[#416A4A]"
+                          : invoice.status === "cancelled"
+                          ? "bg-[#F0E1E3] text-[#702F40]"
+                          : invoice.status === "partially_paid"
+                          ? "bg-[#FFF1D9] text-[#93651D]"
+                          : "bg-[#F0E5E7] text-[#702F40]"
+                      }`}>
+                        {invoice.status.replace("_", " ")}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <button
+                        onClick={() => setSelectedInvoice(invoice)}
+                        className="flex items-center gap-2 rounded-lg border border-[#D9CDD1] bg-white px-3 py-2 text-xs font-semibold text-[#552632]"
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+
+            {invoices.length === 0 && (
+              <tr>
+                <td colSpan={7} className="p-12 text-center text-sm text-[#98747D]">
+                  No invoices created yet. Create your first invoice.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {/* CREATE INVOICE MODAL */}
+    {showCreateInvoice && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/50 p-3 sm:p-5">
+        <form
+          onSubmit={createInvoice}
+          className="my-auto w-full max-w-2xl space-y-5 rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-7"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#98747D]">
+                Billing setup
+              </p>
+              <h3 className="mt-1 font-display text-2xl font-semibold text-[#552632]">
+                Create Invoice
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreateInvoice(false)}
+              className="rounded-xl border border-[#D9CDD1] bg-white p-2"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <SelectField
+            label="Select Client"
+            required
+            value={invoiceForm.client_id}
+            onChange={v => setInvoiceForm(prev => ({ ...prev, client_id: v }))}
+          >
+            <option value="">Choose a client</option>
+            {clients.map(client => (
+              <option key={client.id} value={client.id}>
+                {client.name} — {client.brand}
+              </option>
+            ))}
+          </SelectField>
+
+          {invoiceForm.client_id && (() => {
+            const client = clients.find(c => c.id === invoiceForm.client_id);
+            const snapshot = clientPackages.find(p => p.client_id === invoiceForm.client_id);
+
+            return (
+              <div className="rounded-xl bg-[#F3ECEE] p-4">
+                <p className="text-xs text-[#98747D]">Invoice package</p>
+                <p className="mt-1 font-semibold text-[#552632]">
+                  {snapshot?.package_name || client?.package}
+                </p>
+                <p className="mt-1 text-lg font-semibold text-[#552632]">
+                  {money(Number(snapshot?.price ?? client?.agreedPrice ?? 0), snapshot?.currency || client?.currency || "INR")}
+                </p>
+                <p className="mt-1 text-xs text-[#805E68]">
+                  Price will be saved as a historical invoice snapshot.
+                </p>
+              </div>
+            );
+          })()}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              label="Billing Period Start"
+              type="date"
+              required
+              value={invoiceForm.billing_period_start}
+              onChange={v => setInvoiceForm(prev => ({ ...prev, billing_period_start: v }))}
+            />
+            <FormField
+              label="Billing Period End"
+              type="date"
+              required
+              value={invoiceForm.billing_period_end}
+              onChange={v => setInvoiceForm(prev => ({ ...prev, billing_period_end: v }))}
+            />
+            <FormField
+              label="Issue Date"
+              type="date"
+              required
+              value={invoiceForm.issue_date}
+              onChange={v => setInvoiceForm(prev => ({ ...prev, issue_date: v }))}
+            />
+            <FormField
+              label="Due Date"
+              type="date"
+              required
+              value={invoiceForm.due_date}
+              onChange={v => setInvoiceForm(prev => ({ ...prev, due_date: v }))}
+            />
+          </div>
+
+          <TextAreaField
+            label="Invoice Notes"
+            value={invoiceForm.notes}
+            onChange={v => setInvoiceForm(prev => ({ ...prev, notes: v }))}
+            placeholder="Payment instructions or additional notes..."
+          />
+
+          {invoiceMessage && (
+            <p className="break-words rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">
+              {invoiceMessage}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-[#E8DFE1] pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setShowCreateInvoice(false)}
+              className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#70545D]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingInvoice || clients.length === 0}
+              className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {savingInvoice && <Loader2 size={16} className="animate-spin" />}
+              {savingInvoice ? "Creating..." : "Create Invoice"}
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
+
+    {/* INVOICE DETAILS MODAL */}
+    {selectedInvoice && (
+      <div className="fixed inset-0 z-[105] flex items-center justify-center overflow-y-auto bg-black/50 p-3 sm:p-5">
+        <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-6 shadow-2xl">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-[#98747D]">Invoice details</p>
+              <h3 className="mt-1 font-display text-2xl font-semibold text-[#552632]">
+                {selectedInvoice.invoice_number}
+              </h3>
+            </div>
+            <button
+              onClick={() => setSelectedInvoice(null)}
+              className="rounded-xl border border-[#D9CDD1] bg-white p-2"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="mt-5 space-y-3">
+            {[
+              ["Client", clients.find(c => c.id === selectedInvoice.client_id)?.name || "Unknown"],
+              ["Package", selectedInvoice.package_name],
+              ["Amount", money(Number(selectedInvoice.package_price), selectedInvoice.currency)],
+              ["Billing Period", `${formatDate(selectedInvoice.billing_period_start)} – ${formatDate(selectedInvoice.billing_period_end)}`],
+              ["Issue Date", formatDate(selectedInvoice.issue_date)],
+              ["Due Date", formatDate(selectedInvoice.due_date)],
+              ["Status", selectedInvoice.status.replace("_", " ")],
+              ["Notes", selectedInvoice.notes || "No notes"],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col justify-between gap-1 rounded-xl bg-[#F3ECEE] p-3 sm:flex-row">
+                <span className="text-xs text-[#98747D]">{label}</span>
+                <span className="break-words text-sm font-semibold text-[#552632] sm:text-right">{value}</span>
+              </div>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setSelectedInvoice(null)}
+            className="mt-6 w-full rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    )}
+
+  </div>
+)}
 
           
           {/* PACKAGE MANAGEMENT */}

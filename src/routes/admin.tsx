@@ -2771,7 +2771,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                     payment_date: e.target.value,
                   }))
                 }
-                className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
+                className="box-border min-w-0 max-w-full w-full appearance-none rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm outline-none"
               />
             </div>
 

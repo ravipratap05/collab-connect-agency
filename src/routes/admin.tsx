@@ -2400,6 +2400,129 @@ const recordInvoicePayment = async (input: {
             );
           })()}
 
+            
+          {/* DOWNLOAD INVOICE PDF */}
+          <button
+            type="button"
+            onClick={() => {
+              const client = clients.find(
+                c => c.id === selectedInvoice.client_id
+              );
+
+              const invoicePayments = payments.filter(
+                p =>
+                  p.invoice_id === selectedInvoice.id &&
+                  p.status === "paid"
+              );
+
+              const paidAmount = invoicePayments.reduce(
+                (sum, p) => sum + Number(p.amount || 0),
+                0
+              );
+
+              const balance = Math.max(
+                0,
+                Number(selectedInvoice.package_price) - paidAmount
+              );
+
+              const paymentRows = invoicePayments.map(p => `
+                <tr>
+                  <td>${formatDate(p.payment_date)}</td>
+                  <td>${p.payment_method || "N/A"}</td>
+                  <td>${p.transaction_reference || "N/A"}</td>
+                  <td>${money(Number(p.amount), p.currency || selectedInvoice.currency)}</td>
+                </tr>
+              `).join("");
+
+              const html = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                  <title>${selectedInvoice.invoice_number}</title>
+                  <style>
+                    body { font-family: Arial, sans-serif; padding: 40px; color: #222; }
+                    .header { border-bottom: 4px solid #963E50; padding-bottom: 20px; }
+                    .brand { color: #963E50; font-size: 28px; font-weight: bold; }
+                    .muted { color: #777; font-size: 13px; }
+                    .section { margin-top: 30px; }
+                    .row { display: flex; justify-content: space-between; padding: 12px; background: #f7f1f2; margin: 6px 0; }
+                    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+                    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 12px; }
+                    th { background: #552632; color: white; }
+                    .total { font-size: 20px; font-weight: bold; color: #552632; }
+                    .footer { margin-top: 50px; border-top: 1px solid #ddd; padding-top: 15px; font-size: 12px; color: #777; }
+                    @media print { body { padding: 15px; } }
+                  </style>
+                </head>
+                <body>
+                  <div class="header">
+                    <div class="brand">COLLABCONNECT</div>
+                    <p class="muted">Social Media Management & Digital Growth</p>
+                    <h2>INVOICE</h2>
+                    <strong>${selectedInvoice.invoice_number}</strong>
+                  </div>
+
+                  <div class="section">
+                    <h3>Bill To</h3>
+                    <p><strong>${client?.name || "Client"}</strong></p>
+                    <p>${client?.email || ""}</p>
+                    <p>${client?.business_name || ""}</p>
+                  </div>
+
+                  <div class="section">
+                    <div class="row"><span>Package</span><strong>${selectedInvoice.package_name}</strong></div>
+                    <div class="row"><span>Billing Period</span><strong>${formatDate(selectedInvoice.billing_period_start)} – ${formatDate(selectedInvoice.billing_period_end)}</strong></div>
+                    <div class="row"><span>Issue Date</span><strong>${formatDate(selectedInvoice.issue_date)}</strong></div>
+                    <div class="row"><span>Due Date</span><strong>${formatDate(selectedInvoice.due_date)}</strong></div>
+                  </div>
+
+                  <div class="section">
+                    <div class="row"><span>Invoice Total</span><strong>${money(Number(selectedInvoice.package_price), selectedInvoice.currency)}</strong></div>
+                    <div class="row"><span>Amount Paid</span><strong>${money(paidAmount, selectedInvoice.currency)}</strong></div>
+                    <div class="row total"><span>Balance Due</span><strong>${money(balance, selectedInvoice.currency)}</strong></div>
+                  </div>
+
+                  <div class="section">
+                    <h3>Payment History</h3>
+                    <table>
+                      <thead>
+                        <tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr>
+                      </thead>
+                      <tbody>
+                        ${paymentRows || '<tr><td colspan="4">No payments recorded.</td></tr>'}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="section">
+                    <strong>Notes:</strong>
+                    <p>${selectedInvoice.notes || "Thank you for choosing CollabConnect."}</p>
+                  </div>
+
+                  <div class="footer">
+                    Generated by CollabConnect. Thank you for your business.
+                  </div>
+                  <script>window.onload = () => window.print();<\/script>
+                </body>
+                </html>
+              `;
+
+              const printWindow = window.open("", "_blank");
+
+              if (!printWindow) {
+                alert("Please allow pop-ups to download the invoice.");
+                return;
+              }
+
+              printWindow.document.write(html);
+              printWindow.document.close();
+            }}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#552632] bg-white px-5 py-3 text-sm font-semibold text-[#552632]"
+          >
+            <Download size={17} />
+            Download / Print Invoice PDF
+          </button>
+
 
           {/* PAYMENT FORM */}
           {showPaymentForm && (

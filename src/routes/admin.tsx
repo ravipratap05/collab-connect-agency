@@ -288,6 +288,10 @@ const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(nul
   
 const [showPaymentForm, setShowPaymentForm] = useState(false);
 const [savingPayment, setSavingPayment] = useState(false);
+  
+const [sendingInvoiceEmail, setSendingInvoiceEmail] = useState(false);
+const [emailMessage, setEmailMessage] = useState("");
+
 const [paymentMessage, setPaymentMessage] = useState("");
 const [paymentForm, setPaymentForm] = useState({
   amount: "",
@@ -1284,6 +1288,35 @@ const recordInvoicePayment = async (input: {
       success: false,
       message: getErrorMessage(err),
     };
+  }
+};
+
+  
+const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
+  if (sendingInvoiceEmail) return;
+
+  setSendingInvoiceEmail(true);
+  setEmailMessage("");
+
+  try {
+    const supabase = createSupabaseClient() as any;
+
+    const { data, error } = await supabase.functions.invoke(
+      "send-invoice",
+      {
+        body: { invoiceId: invoice.id },
+      }
+    );
+
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    if (!data?.success) throw new Error("Email could not be sent.");
+
+    setEmailMessage("Invoice email sent successfully.");
+  } catch (err) {
+    setEmailMessage(getErrorMessage(err));
+  } finally {
+    setSendingInvoiceEmail(false);
   }
 };
 
@@ -2523,6 +2556,27 @@ const recordInvoicePayment = async (input: {
             Download / Print Invoice PDF
           </button>
 
+
+          {/* SEND INVOICE EMAIL */}
+          <button
+            type="button"
+            disabled={sendingInvoiceEmail}
+            onClick={() => sendInvoiceEmail(selectedInvoice)}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {sendingInvoiceEmail ? (
+              <Loader2 size={17} className="animate-spin" />
+            ) : (
+              <Mail size={17} />
+            )}
+            {sendingInvoiceEmail ? "Sending..." : "Send Invoice by Email"}
+          </button>
+
+          {emailMessage && (
+            <p className="mt-2 rounded-xl bg-[#F3ECEE] p-3 text-sm text-[#702F40]">
+              {emailMessage}
+            </p>
+          )}
 
           {/* PAYMENT FORM */}
           {showPaymentForm && (

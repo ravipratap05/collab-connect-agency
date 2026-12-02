@@ -1872,7 +1872,7 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                 <option value="">Choose a client</option>
                 {clients.map((client) => (
                   <option key={client.id} value={client.id}>
-                    {client.name} {client.business_name ? `- ${client.business_name}` : ""}
+                    {client.name} — {client.brand}
                   </option>
                 ))}
               </select>

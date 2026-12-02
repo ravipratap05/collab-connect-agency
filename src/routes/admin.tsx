@@ -320,6 +320,7 @@ const [invoiceForm, setInvoiceForm] = useState({
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [loggingOut, setLoggingOut] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -1545,13 +1546,50 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                 <RefreshCw size={18} className={refreshing ? "animate-spin" : ""} />
               </button>
 
-              <div className="hidden items-center gap-2 sm:flex">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#552632] text-xs font-semibold text-white">CC</div>
-                <div>
-                  <p className="text-xs font-semibold">CollabConnect</p>
-                  <p className="text-[10px] text-[#98747D]">Super Admin</p>
-                </div>
-                <ChevronDown size={15} className="text-[#98747D]" />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((open) => !open)}
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-left transition hover:bg-[#F0E5E7] focus:outline-none focus:ring-2 focus:ring-[#963E50]"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#552632] text-xs font-semibold text-white">CC</span>
+                  <span className="hidden sm:block">
+                    <span className="block text-xs font-semibold">CollabConnect</span>
+                    <span className="block text-[10px] text-[#98747D]">Super Admin</span>
+                  </span>
+                  <ChevronDown size={15} className={`text-[#98747D] transition-transform ${profileMenuOpen ? "rotate-180" : ""}`} />
+                </button>
+                {profileMenuOpen && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Close profile menu"
+                      className="fixed inset-0 z-40 cursor-default"
+                      onClick={() => setProfileMenuOpen(false)}
+                    />
+                    <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-48 overflow-hidden rounded-xl border border-[#E1D6D9] bg-[#FBF9F9] p-2 shadow-xl">
+                      <div className="border-b border-[#E8DFE1] px-3 py-2">
+                        <p className="text-xs font-semibold text-[#552632]">CollabConnect</p>
+                        <p className="text-[10px] text-[#98747D]">Super Admin</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          void handleLogout();
+                        }}
+                        disabled={loggingOut}
+                        className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#702F40] transition hover:bg-[#F0E5E7] disabled:opacity-50"
+                      >
+                        <LogOut size={16} />
+                        {loggingOut ? "Signing out..." : "Logout"}
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </header>
@@ -2117,7 +2155,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                     <td className="px-5 py-4 text-xs">{formatDate(invoice.due_date)}</td>
 
                     <td className="px-5 py-4">
-                      <span className={`rounded-full px-3 py-1.5 text-[10px] font-semibold ${
+                      <span className={`inline-flex min-w-[104px] items-center justify-center whitespace-nowrap rounded-full px-3 py-2 text-[10px] font-semibold capitalize leading-none ${
                         invoice.status === "paid"
                           ? "bg-[#E7F0E8] text-[#416A4A]"
                           : invoice.status === "cancelled"
@@ -2126,7 +2164,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                           ? "bg-[#FFF1D9] text-[#93651D]"
                           : "bg-[#F0E5E7] text-[#702F40]"
                       }`}>
-                        {invoice.status.replace("_", " ")}
+                        {invoice.status === "partially_paid" ? "Partially Paid" : invoice.status}
                       </span>
                     </td>
 
@@ -2965,6 +3003,31 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                     ))}
                   </div>
                 )}
+
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <div className="flex flex-col rounded-2xl border border-dashed border-[#B98A96] bg-[#FBF6F7] p-5 shadow-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-display text-xl font-semibold text-[#552632]">Custom Package</h4>
+                      <span className="rounded-full bg-[#F0E1E3] px-3 py-1 text-[10px] font-semibold text-[#702F40]">Flexible</span>
+                    </div>
+                    <p className="mt-4 font-display text-2xl font-semibold text-[#552632]">Set your own price</p>
+                    <div className="mt-5 flex-1 rounded-xl bg-[#F3ECEE] p-4 text-sm text-[#70545D]">
+                      <p>Reels, posts, stories and carousels</p>
+                      <p className="mt-2 text-xs text-[#98747D]">Choose custom deliverables, currency, billing cycle and assignment dates.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAssignment({ ...emptyAssignment, package_type: "custom" });
+                        setPackageMessage("");
+                        setShowAssignPackage(true);
+                      }}
+                      className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#963E50] bg-white py-3 text-sm font-semibold text-[#702F40] transition hover:bg-[#F8ECEE]"
+                    >
+                      Assign This Package <ArrowUpRight size={16} />
+                    </button>
+                  </div>
+                </div>
               </section>
 
               <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
@@ -3242,23 +3305,23 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                         </select>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
+                      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+                        <div className="min-w-0">
                           <label className="mb-2 block text-sm font-semibold text-[#552632]">Start Date</label>
                           <input
                             type="date"
                             value={assignment.start_date}
                             onChange={(e) => setAssignment((prev) => ({ ...prev, start_date: e.target.value }))}
-                            className="w-full min-w-0 rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                            className="block w-full min-w-0 max-w-full appearance-none rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className="mb-2 block text-sm font-semibold text-[#552632]">End Date</label>
                           <input
                             type="date"
                             value={assignment.end_date}
                             onChange={(e) => setAssignment((prev) => ({ ...prev, end_date: e.target.value }))}
-                            className="w-full min-w-0 rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                            className="block w-full min-w-0 max-w-full appearance-none rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
                           />
                         </div>
                       </div>

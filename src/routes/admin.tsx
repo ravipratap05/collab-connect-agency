@@ -1,3 +1,4 @@
+
 import type { ReactNode, FormEvent } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -51,7 +52,6 @@ type ClientPackageRecord = {
   is_custom: boolean;
   created_at: string;
 };
-
 
 type ClientRecord = {
   id: string;
@@ -170,6 +170,24 @@ const emptyClient = {
   notes: "",
 };
 
+const emptyAssignment = {
+  client_id: "",
+  package_type: "existing",
+  package_id: "",
+  package_name: "Custom Package",
+  price: "",
+  currency: "INR",
+  reels_total: "0",
+  posts_total: "0",
+  stories_total: "0",
+  carousels_total: "0",
+  scope_of_work: "",
+  description: "",
+  billing_cycle: "monthly",
+  start_date: "",
+  end_date: "",
+};
+
 function formatDate(value: string | null) {
   if (!value) return "Not set";
   return new Date(value + "T00:00:00").toLocaleDateString("en-IN", {
@@ -186,11 +204,15 @@ function initials(name: string) {
 }
 
 function money(value: number, currency = "INR") {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(value || 0);
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(value || 0);
+  } catch {
+    return `${currency} ${Number(value || 0).toLocaleString("en-IN")}`;
+  }
 }
 
 function getErrorMessage(err: unknown) {
@@ -219,30 +241,12 @@ function AdminDashboard() {
 
   const [clients, setClients] = useState<ClientView[]>([]);
   const [packages, setPackages] = useState<PackageRecord[]>([]);
-  
-const [clientPackages, setClientPackages] = useState<ClientPackageRecord[]>([]);
+  const [clientPackages, setClientPackages] = useState<ClientPackageRecord[]>([]);
 
-const [showAssignPackage, setShowAssignPackage] = useState(false);
-const [assigningPackage, setAssigningPackage] = useState(false);
-const [packageMessage, setPackageMessage] = useState("");
-
-const [assignment, setAssignment] = useState({
-  client_id: "",
-  package_type: "existing",
-  package_id: "",
-  package_name: "Custom Package",
-  price: "",
-  currency: "INR",
-  reels_total: "0",
-  posts_total: "0",
-  stories_total: "0",
-  carousels_total: "0",
-  scope_of_work: "",
-  description: "",
-  billing_cycle: "monthly",
-  start_date: "",
-  end_date: "",
-});
+  const [showAssignPackage, setShowAssignPackage] = useState(false);
+  const [assigningPackage, setAssigningPackage] = useState(false);
+  const [packageMessage, setPackageMessage] = useState("");
+  const [assignment, setAssignment] = useState(emptyAssignment);
 
   const [content, setContent] = useState<ContentRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
@@ -263,7 +267,6 @@ const [assignment, setAssignment] = useState({
   const [newClient, setNewClient] = useState(emptyClient);
 
   const [selectedClient, setSelectedClient] = useState<ClientView | null>(null);
-
   const [savingStatus, setSavingStatus] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -310,10 +313,9 @@ const [assignment, setAssignment] = useState({
         ).order("created_at", { ascending: false }),
 
         supabase.from("payments").select("id,client_id,amount,status"),
-        
-supabase.from("client_packages").select("*")
-  .order("created_at", { ascending: false }),
 
+        supabase.from("client_packages").select("*")
+          .order("created_at", { ascending: false }),
       ]);
 
       const firstError = cr.error || pr.error || ir.error || payr.error || cpr.error;
@@ -325,16 +327,17 @@ supabase.from("client_packages").select("*")
       const paymentRows = (payr.data ?? []) as PaymentRecord[];
       const clientPackageRows = (cpr.data ?? []) as ClientPackageRecord[];
 
-setClientPackages(clientPackageRows);
+      setClientPackages(clientPackageRows);
 
       const packageMap = new Map(packageRows.map((p) => [p.id, p]));
       const latestPackageByClient = new Map<string, ClientPackageRecord>();
 
-clientPackageRows.forEach((item) => {
-  if (!latestPackageByClient.has(item.client_id)) {
-    latestPackageByClient.set(item.client_id, item);
-  }
-});
+      clientPackageRows.forEach((item) => {
+        if (!latestPackageByClient.has(item.client_id)) {
+          latestPackageByClient.set(item.client_id, item);
+        }
+      });
+
       const byClient = new Map<string, ContentRecord[]>();
 
       contentRows.forEach((item) => {
@@ -344,26 +347,27 @@ clientPackageRows.forEach((item) => {
       });
 
       const mapped: ClientView[] = clientRows.map((c) => {
-  const snapshot = latestPackageByClient.get(c.id);
+        const snapshot = latestPackageByClient.get(c.id);
+        const catalogPackage = c.package_id
+          ? packageMap.get(c.package_id)
+          : undefined;
 
-  const catalogPackage = c.package_id
-    ? packageMap.get(c.package_id)
-    : undefined;
+        const pkg = snapshot
+          ? {
+              id: snapshot.package_id || "",
+              name: snapshot.package_name,
+              price: snapshot.price,
+              currency: snapshot.currency,
+              reels_total: snapshot.reels_total,
+              stories_total: snapshot.stories_total,
+              posts_total: snapshot.posts_total,
+              carousels_total: snapshot.carousels_total,
+            }
+          : catalogPackage;
 
-const pkg = snapshot
-  ? {
-      id: snapshot.package_id || "",
-      name: snapshot.package_name,
-      price: snapshot.price,
-      currency: snapshot.currency,
-      reels_total: snapshot.reels_total,
-      stories_total: snapshot.stories_total,
-      posts_total: snapshot.posts_total,
-      carousels_total: snapshot.carousels_total,
-    }
-  : catalogPackage;
+        // Client-specific content records.
+        const items = byClient.get(c.id) ?? [];
 
-        // Published count / Total package deliverables
         const countType = (type: string, packageTotal: number) => {
           const matching = items.filter(
             (i) => i.content_type?.toLowerCase() === type
@@ -393,12 +397,10 @@ const pkg = snapshot
           package: pkg?.name || "No package",
           packageId: snapshot?.package_id || c.package_id || (snapshot ? snapshot.id : ""),
           price: Number(c.package_price ?? pkg?.price ?? 0),
-          agreedPrice: Number(
-            c.agreed_price ?? c.package_price ?? pkg?.price ?? 0
-          ),
+          agreedPrice: Number(c.agreed_price ?? snapshot?.price ?? c.package_price ?? pkg?.price ?? 0),
           currency: c.currency || pkg?.currency || "INR",
-          start: formatDate(c.start_date),
-          expiry: formatDate(c.expiry_date),
+          start: formatDate(c.start_date || snapshot?.start_date || null),
+          expiry: formatDate(c.expiry_date || snapshot?.end_date || null),
           status: c.status || "Pending",
           total: packageTotal,
           completed: items.filter(
@@ -417,11 +419,9 @@ const pkg = snapshot
       setPackages(packageRows);
       setContent(contentRows);
       setPayments(paymentRows);
-
     } catch (err) {
       console.error("Dashboard loading error:", err);
       setError(getErrorMessage(err));
-
     } finally {
       refreshingRef.current = false;
       setLoading(false);
@@ -441,484 +441,305 @@ const pkg = snapshot
     });
   }
 
-  
+  function handlePackageChange(packageId: string) {
+    const selected = availablePackages.find((p) => p.id === packageId);
 
-function handlePackageChange(packageId: string) {
+    setNewClient((prev) => ({
+      ...prev,
+      package_id: packageId,
+      package_price: selected ? String(selected.price) : "",
+      agreed_price: selected ? String(selected.price) : "",
+      currency: selected?.currency || prev.currency,
+    }));
+  }
 
-  const selected = availablePackages.find((p) => p.id === packageId);
+  const handleAssignmentPackageChange = (packageId: string) => {
+    const selectedPackage = packages.find((pkg) => pkg.id === packageId);
 
-  setNewClient((prev) => ({
-
-    ...prev,
-
-    package_id: packageId,
-
-    package_price: selected ? String(selected.price) : "",
-
-    agreed_price: selected ? String(selected.price) : "",
-
-    currency: selected?.currency || prev.currency,
-
-  }));
-
-}
-
-const handleAssignmentPackageChange = (packageId: string) => {
-
-  const selectedPackage = packages.find((pkg) => pkg.id === packageId);
-
-  if (!selectedPackage) {
+    if (!selectedPackage) {
+      setAssignment((prev) => ({
+        ...prev,
+        package_id: "",
+        package_name: "",
+        price: "",
+        reels_total: "0",
+        posts_total: "0",
+        stories_total: "0",
+        carousels_total: "0",
+        description: "",
+        scope_of_work: "",
+      }));
+      return;
+    }
 
     setAssignment((prev) => ({
-
       ...prev,
-
-      package_id: "",
-
-      package_name: "",
-
-      price: "",
-
-      reels_total: "0",
-
-      posts_total: "0",
-
-      stories_total: "0",
-
-      carousels_total: "0",
-
+      package_id: selectedPackage.id,
+      package_name: selectedPackage.name,
+      price: String(selectedPackage.price ?? 0),
+      currency: selectedPackage.currency || "INR",
+      reels_total: String(selectedPackage.reels_total ?? 0),
+      posts_total: String(selectedPackage.posts_total ?? 0),
+      stories_total: String(selectedPackage.stories_total ?? 0),
+      carousels_total: String(selectedPackage.carousels_total ?? 0),
       description: "",
-
+      scope_of_work: "",
     }));
-
-    return;
-
-  }
-
-  setAssignment((prev) => ({
-
-    ...prev,
-
-    package_id: selectedPackage.id,
-
-    package_name: selectedPackage.name,
-
-    price: String(selectedPackage.price ?? 0),
-
-    currency: selectedPackage.currency || "INR",
-
-    reels_total: String(selectedPackage.reels_total ?? 0),
-
-    posts_total: String(selectedPackage.posts_total ?? 0),
-
-    stories_total: String(selectedPackage.stories_total ?? 0),
-
-    carousels_total: String(selectedPackage.carousels_total ?? 0),
-
-    description: "",
-
-  }));
-
-};
-
-const saveClientPackageAssignment = async (
-
-  event: FormEvent<HTMLFormElement>
-
-) => {
-
-  event.preventDefault();
-
-  setPackageMessage("");
-
-  if (!assignment.client_id) {
-
-    setPackageMessage("Please select a client.");
-
-    return;
-
-  }
-
-  const isExistingPackage = assignment.package_type === "existing";
-
-  const selectedPackage = isExistingPackage
-
-    ? packages.find((pkg) => pkg.id === assignment.package_id)
-
-    : null;
-
-  if (isExistingPackage && !selectedPackage) {
-
-    setPackageMessage("Please select a valid package.");
-
-    return;
-
-  }
-
-  if (!assignment.package_name.trim()) {
-
-    setPackageMessage("Package name is required.");
-
-    return;
-
-  }
-
-  const agreedPrice = Number(assignment.price);
-
-  if (!assignment.price || !Number.isFinite(agreedPrice) || agreedPrice < 0) {
-
-    setPackageMessage("Please enter a valid package price.");
-
-    return;
-
-  }
-
-  const reels = Number(assignment.reels_total);
-
-  const posts = Number(assignment.posts_total);
-
-  const stories = Number(assignment.stories_total);
-
-  const carousels = Number(assignment.carousels_total);
-
-  if (
-
-    [reels, posts, stories, carousels].some(
-
-      (value) => !Number.isInteger(value) || value < 0
-
-    )
-
-  ) {
-
-    setPackageMessage("Deliverables must be valid non-negative numbers.");
-
-    return;
-
-  }
-
-  if (
-
-    assignment.start_date &&
-
-    assignment.end_date &&
-
-    assignment.end_date < assignment.start_date
-
-  ) {
-
-    setPackageMessage("End date cannot be before start date.");
-
-    return;
-
-  }
-
-  const selectedClient = clients.find(
-
-    (client) => client.id === assignment.client_id
-
-  );
-
-  if (!selectedClient) {
-
-    setPackageMessage("Selected client was not found.");
-
-    return;
-
-  }
-
-  const originalPrice = selectedPackage
-
-    ? Number(selectedPackage.price ?? 0)
-
-    : agreedPrice;
-
-  const packagePayload = {
-
-    client_id: assignment.client_id,
-
-    package_id: selectedPackage?.id ?? null,
-
-    package_name: assignment.package_name.trim(),
-
-    price: agreedPrice,
-
-    currency: assignment.currency,
-
-    reels_total: reels,
-
-    posts_total: posts,
-
-    stories_total: stories,
-
-    carousels_total: carousels,
-
-    scope_of_work: assignment.scope_of_work.trim() || null,
-
-    description: assignment.description.trim() || null,
-
-    billing_cycle: assignment.billing_cycle || "monthly",
-
-    start_date: assignment.start_date || null,
-
-    end_date: assignment.end_date || null,
-
-    is_custom: !isExistingPackage,
-
   };
 
-  setAssigningPackage(true);
-
-  let insertedPackageId: string | null = null;
-
-  try {
-
-    const supabase = createSupabaseClient() as any;
-
-    const { data: savedPackage, error: packageError } = await supabase
-
-      .from("client_packages")
-
-      .insert(packagePayload)
-
-      .select("id")
-
-      .single();
-
-    if (packageError) throw packageError;
-
-    insertedPackageId = savedPackage.id;
-
-    const { error: clientError } = await supabase
-
-      .from("clients")
-
-      .update({
-
-        package_id: selectedPackage?.id ?? null,
-
-        package_price: originalPrice,
-
-        agreed_price: agreedPrice,
-
-        currency: assignment.currency,
-
-        start_date: assignment.start_date || null,
-
-        expiry_date: assignment.end_date || null,
-
-      })
-
-      .eq("id", assignment.client_id);
-
-    if (clientError) {
-
-      const { error: rollbackError } = await supabase
-
-        .from("client_packages")
-
-        .delete()
-
-        .eq("id", insertedPackageId);
-
-      if (rollbackError) {
-
-        console.error("Package rollback error:", rollbackError);
-
-      }
-
-      throw clientError;
-
-    }
-
-    await loadDashboard();
-
-    setShowAssignPackage(false);
-
+  const saveClientPackageAssignment = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
     setPackageMessage("");
 
-    setAssignment({
+    if (!assignment.client_id) {
+      setPackageMessage("Please select a client.");
+      return;
+    }
 
-      client_id: "",
+    const isExistingPackage = assignment.package_type === "existing";
+    const selectedPackage = isExistingPackage
+      ? packages.find((pkg) => pkg.id === assignment.package_id)
+      : null;
 
-      package_type: "existing",
+    if (isExistingPackage && !selectedPackage) {
+      setPackageMessage("Please select a valid package.");
+      return;
+    }
 
-      package_id: "",
+    if (!assignment.package_name.trim()) {
+      setPackageMessage("Package name is required.");
+      return;
+    }
 
-      package_name: "Custom Package",
+    const agreedPrice = Number(assignment.price);
 
-      price: "",
+    if (assignment.price === "" || !Number.isFinite(agreedPrice) || agreedPrice < 0) {
+      setPackageMessage("Please enter a valid package price.");
+      return;
+    }
 
-      currency: "INR",
+    const reels = Number(assignment.reels_total);
+    const posts = Number(assignment.posts_total);
+    const stories = Number(assignment.stories_total);
+    const carousels = Number(assignment.carousels_total);
 
-      reels_total: "0",
+    if (
+      [reels, posts, stories, carousels].some(
+        (value) => !Number.isInteger(value) || value < 0
+      )
+    ) {
+      setPackageMessage("Deliverables must be valid non-negative numbers.");
+      return;
+    }
 
-      posts_total: "0",
+    if (
+      assignment.start_date &&
+      assignment.end_date &&
+      assignment.end_date < assignment.start_date
+    ) {
+      setPackageMessage("End date cannot be before start date.");
+      return;
+    }
 
-      stories_total: "0",
-
-      carousels_total: "0",
-
-      scope_of_work: "",
-
-      description: "",
-
-      billing_cycle: "monthly",
-
-      start_date: "",
-
-      end_date: "",
-
-    });
-
-  } catch (error: any) {
-
-    console.error("Package assignment error:", error);
-
-    setPackageMessage(
-
-      error?.message || "Unable to assign package. Please try again."
-
+    const selectedClient = clients.find(
+      (client) => client.id === assignment.client_id
     );
 
-  } finally {
-
-    setAssigningPackage(false);
-
-  }
-
-};
-
-
-  
-async function handleAddClient(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-  setFormMessage("");
-
-  if (!newClient.name.trim()) {
-    return setFormMessage("Please enter the client's name.");
-  }
-
-  if (!newClient.email.trim()) {
-    return setFormMessage("Please enter the client's email address.");
-  }
-
-  const selected = packages.find((p) => p.id === newClient.package_id);
-
-  if (!selected) {
-    return setFormMessage("Please select a valid package.");
-  }
-
-  const originalPrice = Number(newClient.package_price);
-  const agreedPrice = Number(newClient.agreed_price);
-
-  if (
-    newClient.package_price === "" ||
-    newClient.agreed_price === "" ||
-    !Number.isFinite(originalPrice) ||
-    originalPrice < 0 ||
-    !Number.isFinite(agreedPrice) ||
-    agreedPrice < 0
-  ) {
-    return setFormMessage("Please enter valid package and agreed prices.");
-  }
-
-  if (
-    newClient.start_date &&
-    newClient.expiry_date &&
-    newClient.expiry_date < newClient.start_date
-  ) {
-    return setFormMessage("Expiry date cannot be earlier than start date.");
-  }
-
-  setSavingClient(true);
-
-  try {
-    const supabase = createSupabaseClient() as any;
-
-    const payload = {
-      name: newClient.name.trim(),
-      business_name: newClient.business_name.trim() || null,
-      email: newClient.email.trim(),
-      phone: newClient.phone.trim() || null,
-      package_id: selected.id,
-      package_price: originalPrice,
-      agreed_price: agreedPrice,
-      currency: newClient.currency,
-      discount_note: newClient.discount_note.trim() || null,
-      start_date: newClient.start_date || null,
-      expiry_date: newClient.expiry_date || null,
-      status: newClient.status,
-      notes: newClient.notes.trim() || null,
-    };
-
-    const { data, error } = await supabase
-      .from("clients")
-      .insert(payload)
-      .select("id")
-      .single();
-
-    if (error) throw error;
-
-    if (!data?.id) {
-      throw new Error("Client was not returned after saving.");
+    if (!selectedClient) {
+      setPackageMessage("Selected client was not found.");
+      return;
     }
 
-    const packageDetails = selected as PackageRecord & {
-      description?: string;
-      billing_cycle?: string;
+    const originalPrice = selectedPackage
+      ? Number(selectedPackage.price ?? 0)
+      : agreedPrice;
+
+    const packagePayload = {
+      client_id: assignment.client_id,
+      package_id: selectedPackage?.id ?? null,
+      package_name: assignment.package_name.trim(),
+      price: agreedPrice,
+      currency: assignment.currency,
+      reels_total: reels,
+      posts_total: posts,
+      stories_total: stories,
+      carousels_total: carousels,
+      scope_of_work: assignment.scope_of_work.trim() || null,
+      description: assignment.description.trim() || null,
+      billing_cycle: assignment.billing_cycle || "monthly",
+      start_date: assignment.start_date || null,
+      end_date: assignment.end_date || null,
+      is_custom: !isExistingPackage,
     };
 
-    // Automatically create the client's package snapshot.
-    const { error: snapshotError } = await supabase
-      .from("client_packages")
-      .insert({
-        client_id: data.id,
-        package_id: selected.id,
-        package_name: selected.name,
-        price: agreedPrice,
-        currency: newClient.currency,
-        reels_total: Number(selected.reels_total || 0),
-        posts_total: Number(selected.posts_total || 0),
-        stories_total: Number(selected.stories_total || 0),
-        carousels_total: Number(selected.carousels_total || 0),
-        scope_of_work: null,
-        description: packageDetails.description || null,
-        billing_cycle: packageDetails.billing_cycle || "monthly",
-        start_date: newClient.start_date || null,
-        end_date: newClient.expiry_date || null,
-        is_custom: false,
-      });
+    setAssigningPackage(true);
+    let insertedPackageId: string | null = null;
 
-    if (snapshotError) {
-      // Roll back the newly created client if its package snapshot fails.
-      const { error: rollbackError } = await supabase
+    try {
+      const supabase = createSupabaseClient() as any;
+
+      const { data: savedPackage, error: packageError } = await supabase
+        .from("client_packages")
+        .insert(packagePayload)
+        .select("id")
+        .single();
+
+      if (packageError) throw packageError;
+      insertedPackageId = savedPackage.id;
+
+      const { error: clientError } = await supabase
         .from("clients")
-        .delete()
-        .eq("id", data.id);
+        .update({
+          package_id: selectedPackage?.id ?? null,
+          package_price: originalPrice,
+          agreed_price: agreedPrice,
+          currency: assignment.currency,
+          start_date: assignment.start_date || null,
+          expiry_date: assignment.end_date || null,
+        })
+        .eq("id", assignment.client_id);
 
-      if (rollbackError) {
-        console.error("Client rollback error:", rollbackError);
+      if (clientError) {
+        const { error: rollbackError } = await supabase
+          .from("client_packages")
+          .delete()
+          .eq("id", insertedPackageId);
+
+        if (rollbackError) {
+          console.error("Package rollback error:", rollbackError);
+        }
+        throw clientError;
       }
 
-      throw snapshotError;
+      await loadDashboard();
+      setShowAssignPackage(false);
+      setPackageMessage("");
+      setAssignment(emptyAssignment);
+    } catch (error: any) {
+      console.error("Package assignment error:", error);
+      setPackageMessage(
+        error?.message || "Unable to assign package. Please try again."
+      );
+    } finally {
+      setAssigningPackage(false);
     }
+  };
 
-    setNewClient(emptyClient);
-    setShowAddClient(false);
+  async function handleAddClient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setFormMessage("");
 
-    await loadDashboard();
+    if (!newClient.name.trim()) {
+      return setFormMessage("Please enter the client's name.");
+    }
 
-  } catch (err) {
-    console.error("Add client error:", err);
-    setFormMessage(getErrorMessage(err));
+    if (!newClient.email.trim()) {
+      return setFormMessage("Please enter the client's email address.");
+    }
 
-  } finally {
-    setSavingClient(false);
+    const selected = packages.find((p) => p.id === newClient.package_id);
+
+    if (!selected) {
+      return setFormMessage("Please select a valid package.");
+    }
+
+    const originalPrice = Number(newClient.package_price);
+    const agreedPrice = Number(newClient.agreed_price);
+
+    if (
+      newClient.package_price === "" ||
+      newClient.agreed_price === "" ||
+      !Number.isFinite(originalPrice) ||
+      originalPrice < 0 ||
+      !Number.isFinite(agreedPrice) ||
+      agreedPrice < 0
+    ) {
+      return setFormMessage("Please enter valid package and agreed prices.");
+    }
+
+    if (
+      newClient.start_date &&
+      newClient.expiry_date &&
+      newClient.expiry_date < newClient.start_date
+    ) {
+      return setFormMessage("Expiry date cannot be earlier than start date.");
+    }
+
+    setSavingClient(true);
+
+    try {
+      const supabase = createSupabaseClient() as any;
+
+      const payload = {
+        name: newClient.name.trim(),
+        business_name: newClient.business_name.trim() || null,
+        email: newClient.email.trim(),
+        phone: newClient.phone.trim() || null,
+        package_id: selected.id,
+        package_price: originalPrice,
+        agreed_price: agreedPrice,
+        currency: newClient.currency,
+        discount_note: newClient.discount_note.trim() || null,
+        start_date: newClient.start_date || null,
+        expiry_date: newClient.expiry_date || null,
+        status: newClient.status,
+        notes: newClient.notes.trim() || null,
+      };
+
+      const { data, error } = await supabase
+        .from("clients")
+        .insert(payload)
+        .select("id")
+        .single();
+
+      if (error) throw error;
+      if (!data?.id) throw new Error("Client was not returned after saving.");
+
+      const { error: snapshotError } = await supabase
+        .from("client_packages")
+        .insert({
+          client_id: data.id,
+          package_id: selected.id,
+          package_name: selected.name,
+          price: agreedPrice,
+          currency: newClient.currency,
+          reels_total: Number(selected.reels_total || 0),
+          posts_total: Number(selected.posts_total || 0),
+          stories_total: Number(selected.stories_total || 0),
+          carousels_total: Number(selected.carousels_total || 0),
+          scope_of_work: null,
+          description: null,
+          billing_cycle: "monthly",
+          start_date: newClient.start_date || null,
+          end_date: newClient.expiry_date || null,
+          is_custom: false,
+        });
+
+      if (snapshotError) {
+        const { error: rollbackError } = await supabase
+          .from("clients")
+          .delete()
+          .eq("id", data.id);
+
+        if (rollbackError) {
+          console.error("Client rollback error:", rollbackError);
+        }
+        throw snapshotError;
+      }
+
+      setNewClient(emptyClient);
+      setShowAddClient(false);
+      setFormMessage("");
+      await loadDashboard();
+    } catch (err) {
+      console.error("Add client error:", err);
+      setFormMessage(getErrorMessage(err));
+    } finally {
+      setSavingClient(false);
+    }
   }
-}
-
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -926,11 +747,8 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
     try {
       const supabase = createSupabaseClient();
       const { error } = await supabase.auth.signOut();
-
       if (error) throw error;
-
       await navigate({ to: "/login", replace: true });
-
     } catch {
       setLoggingOut(false);
       alert("Logout failed. Please try again.");
@@ -942,14 +760,12 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
       ...blankContent,
       client_id: clients[0]?.id || "",
     });
-
     setEditingContentId(null);
     setContentMessage("");
   }
 
   function startEditContent(item: ContentRecord) {
     setEditingContentId(item.id);
-
     setContentForm({
       client_id: item.client_id,
       title: item.title || "",
@@ -961,7 +777,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
       content_url: item.content_url || "",
       internal_notes: item.internal_notes || "",
     });
-
     setContentMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -973,7 +788,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
     if (!contentForm.client_id) {
       return setContentMessage("Please select a client.");
     }
-
     if (!contentForm.title.trim()) {
       return setContentMessage("Please enter a content title.");
     }
@@ -1009,17 +823,14 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
       resetContentForm();
       await loadDashboard();
-
       setContentMessage(
         wasEditing
           ? "Deliverable updated successfully."
           : "Deliverable added successfully."
       );
-
     } catch (err) {
       console.error("Save content error:", err);
       setContentMessage(getErrorMessage(err));
-
     } finally {
       setSavingContent(false);
     }
@@ -1043,7 +854,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
       if (error) throw error;
       await loadDashboard();
-
     } catch (err) {
       setContentMessage(getErrorMessage(err));
     }
@@ -1052,17 +862,14 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
   async function deleteContent(id: string) {
     try {
       const supabase = createSupabaseClient() as any;
-
       const { error } = await supabase
         .from("content_items")
         .delete()
         .eq("id", id);
 
       if (error) throw error;
-
       setDeleteContentId(null);
       await loadDashboard();
-
     } catch (err) {
       setContentMessage(getErrorMessage(err));
     }
@@ -1076,7 +883,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
     try {
       const supabase = createSupabaseClient() as any;
-
       const { error } = await supabase
         .from("clients")
         .update({ status })
@@ -1086,21 +892,13 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
       setClients((prev) =>
         prev.map((client) =>
-          client.id === selectedClient.id
-            ? { ...client, status }
-            : client
+          client.id === selectedClient.id ? { ...client, status } : client
         )
       );
-
-      setSelectedClient((prev) =>
-        prev ? { ...prev, status } : prev
-      );
-
+      setSelectedClient((prev) => prev ? { ...prev, status } : prev);
       setStatusMessage("Client status updated successfully.");
-
     } catch (err) {
       setStatusMessage(getErrorMessage(err));
-
     } finally {
       setSavingStatus(false);
     }
@@ -1113,7 +911,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
     try {
       const supabase = createSupabaseClient() as any;
-
       const { error } = await supabase
         .from("clients")
         .delete()
@@ -1122,23 +919,13 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
       if (error) throw error;
 
       const deletedId = selectedClient.id;
-
-      setClients((prev) =>
-        prev.filter((client) => client.id !== deletedId)
-      );
-
-      setContent((prev) =>
-        prev.filter((item) => item.client_id !== deletedId)
-      );
-
+      setClients((prev) => prev.filter((client) => client.id !== deletedId));
+      setContent((prev) => prev.filter((item) => item.client_id !== deletedId));
       setSelectedClient(null);
       setShowDeleteClient(false);
-
       await loadDashboard();
-
     } catch (err) {
       alert(`Unable to delete client: ${getErrorMessage(err)}`);
-
     } finally {
       setDeletingClient(false);
     }
@@ -1146,7 +933,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
   const totals = useMemo(() => {
     const pieces = clients.reduce((sum, client) => sum + client.total, 0);
-
     const completed = content.filter(
       (i) => i.status?.toLowerCase() === "completed"
     ).length;
@@ -1200,6 +986,8 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
   const sectionTitle =
     activeSection === "Overview" ? "Dashboard Overview" : activeSection;
 
+
+
   return (
     <div className="min-h-screen bg-[#F3EFF0] text-[#321923]">
       <div className="flex min-h-screen">
@@ -1219,7 +1007,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
             <nav className="space-y-1">
               {navigation.map((item) => {
                 const Icon = item.icon;
-
                 return (
                   <button
                     key={item.label}
@@ -1391,7 +1178,7 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
             </div>
           )}
 
-                    {/* CLIENTS PAGE */}
+          {/* CLIENTS PAGE */}
           {activeSection === "Clients" && (
             <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
               <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -1581,17 +1368,26 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                     <FormField label="Content Title" value={contentForm.title} required onChange={(v) => setContentForm({ ...contentForm, title: v })} placeholder="Example: Reel – Brand introduction" />
 
                     <SelectField label="Content Type" value={contentForm.content_type} onChange={(v) => setContentForm({ ...contentForm, content_type: v })}>
-                      <option value="reel">Reel</option><option value="story">Story</option><option value="post">Static Post</option><option value="carousel">Carousel</option>
+                      <option value="reel">Reel</option>
+                      <option value="story">Story</option>
+                      <option value="post">Static Post</option>
+                      <option value="carousel">Carousel</option>
                     </SelectField>
 
                     <SelectField label="Status" value={contentForm.status} onChange={(v) => setContentForm({ ...contentForm, status: v })}>
-                      <option value="pending">Pending</option><option value="in_progress">In Progress</option><option value="completed">Published</option>
+                      <option value="pending">Pending</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="completed">Published</option>
                     </SelectField>
 
                     <FormField label="Due Date" value={contentForm.due_date} type="date" onChange={(v) => setContentForm({ ...contentForm, due_date: v })} />
 
                     <SelectField label="Platform" value={contentForm.platform} onChange={(v) => setContentForm({ ...contentForm, platform: v })}>
-                      <option>Instagram</option><option>Facebook</option><option>YouTube</option><option>LinkedIn</option><option>Other</option>
+                      <option>Instagram</option>
+                      <option>Facebook</option>
+                      <option>YouTube</option>
+                      <option>LinkedIn</option>
+                      <option>Other</option>
                     </SelectField>
                   </div>
 
@@ -1613,7 +1409,10 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
 
               <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
                 <div className="flex flex-col justify-between gap-3 border-b border-[#E8DFE1] p-5 sm:flex-row sm:items-center sm:p-7">
-                  <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Content tracker</p><h3 className="mt-1 font-display text-2xl font-semibold">All Deliverables</h3></div>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Content tracker</p>
+                    <h3 className="mt-1 font-display text-2xl font-semibold">All Deliverables</h3>
+                  </div>
 
                   <SelectField label="Filter by client" value={contentFilterClient} onChange={setContentFilterClient}>
                     <option value="All">All Clients</option>
@@ -1624,7 +1423,14 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[900px] text-left">
                     <thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-[0.12em] text-[#805E68]">
-                      <tr><th className="px-6 py-4">Deliverable</th><th className="px-5 py-4">Client</th><th className="px-5 py-4">Type</th><th className="px-5 py-4">Due Date</th><th className="px-5 py-4">Status</th><th className="px-5 py-4">Actions</th></tr>
+                      <tr>
+                        <th className="px-6 py-4">Deliverable</th>
+                        <th className="px-5 py-4">Client</th>
+                        <th className="px-5 py-4">Type</th>
+                        <th className="px-5 py-4">Due Date</th>
+                        <th className="px-5 py-4">Status</th>
+                        <th className="px-5 py-4">Actions</th>
+                      </tr>
                     </thead>
                     <tbody className="divide-y divide-[#EAE1E3]">
                       {visibleContent.map((item) => {
@@ -1641,7 +1447,9 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                             <td className="px-5 py-4 text-xs">{formatDate(item.due_date)}</td>
                             <td className="px-5 py-4">
                               <select value={item.status} onChange={(e) => void updateContentStatus(item, e.target.value)} className="rounded-lg border border-[#DED1D5] bg-white px-2 py-2 text-xs">
-                                <option value="pending">Pending</option><option value="in_progress">In Progress</option><option value="completed">Published</option>
+                                <option value="pending">Pending</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="completed">Published</option>
                               </select>
                             </td>
                             <td className="px-5 py-4">
@@ -1661,495 +1469,431 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
             </div>
           )}
 
-          {/* OTHER SECTIONS */}
+
           
-{activeSection === "Packages" && (
-  <div className="space-y-6">
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div>
-        <h2 className="text-2xl font-bold">Package Management</h2>
-        <p className="text-sm text-gray-500 mt-1">
-          Manage packages and client-specific assignments.
-        </p>
-      </div>
+          {/* PACKAGE MANAGEMENT */}
+          {activeSection === "Packages" && (
+            <div className="mx-auto max-w-[1500px] space-y-7 p-4 sm:p-7 lg:p-10">
+              <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[#963E50]">Package workspace</p>
+                  <h2 className="font-display text-3xl font-semibold sm:text-4xl">Package Management</h2>
+                  <p className="mt-2 text-sm text-[#70545D]">Manage your package catalog, client assignments and package history.</p>
+                </div>
 
-      <button
-        onClick={() => {
-          setPackageMessage("");
-          setAssignment({
-            client_id: "",
-            package_type: "existing",
-            package_id: "",
-            package_name: "Custom Package",
-            price: "",
-            currency: "INR",
-            reels_total: "0",
-            posts_total: "0",
-            stories_total: "0",
-            carousels_total: "0",
-            scope_of_work: "",
-            description: "",
-            billing_cycle: "monthly",
-            start_date: "",
-            end_date: "",
-          });
-          setShowAssignPackage(true);
-        }}
-        className="rounded-xl bg-red-600 px-5 py-3 text-white font-semibold hover:bg-red-700"
-      >
-        + Assign Package
-      </button>
-    </div>
-
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div className="rounded-2xl border p-5">
-        <p className="text-sm text-gray-500">Available Packages</p>
-        <p className="text-3xl font-bold mt-2">{packages.length}</p>
-      </div>
-
-      <div className="rounded-2xl border p-5">
-        <p className="text-sm text-gray-500">Package Assignments</p>
-        <p className="text-3xl font-bold mt-2">{clientPackages.length}</p>
-      </div>
-
-      <div className="rounded-2xl border p-5">
-        <p className="text-sm text-gray-500">Custom Assignments</p>
-        <p className="text-3xl font-bold mt-2">
-          {clientPackages.filter((item) => item.is_custom).length}
-        </p>
-      </div>
-    </div>
-
-    <div>
-      <h3 className="text-lg font-bold mb-4">Available Package Catalog</h3>
-
-      {packages.length === 0 ? (
-        <div className="rounded-xl border p-6 text-center text-gray-500">
-          No packages found in your database.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {packages.map((pkg) => (
-            <div key={pkg.id} className="rounded-2xl border p-5 space-y-3">
-              <div className="flex justify-between items-start gap-2">
-                <h4 className="font-bold text-lg">{pkg.name}</h4>
-                <span className="text-xs rounded-full bg-gray-100 px-3 py-1">
-                  {pkg.market}
-                </span>
-              </div>
-
-              <p className="text-2xl font-bold">
-                {pkg.currency === "USD" ? "$" : "₹"}
-                {Number(pkg.price || 0).toLocaleString("en-IN")}
-                <span className="text-xs text-gray-500 font-normal">
-                  {" "}/ package
-                </span>
-              </p>
-
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <p>Reels: <b>{pkg.reels_total}</b></p>
-                <p>Posts: <b>{pkg.posts_total}</b></p>
-                <p>Stories: <b>{pkg.stories_total}</b></p>
-                <p>Carousels: <b>{pkg.carousels_total}</b></p>
-              </div>
-
-              <button
-                onClick={() => {
-                  setAssignment((prev) => ({
-                    ...prev,
-                    package_type: "existing",
-                    package_id: pkg.id,
-                    package_name: pkg.name,
-                    price: String(pkg.price || 0),
-                    currency: pkg.currency || "INR",
-                    reels_total: String(pkg.reels_total || 0),
-                    posts_total: String(pkg.posts_total || 0),
-                    stories_total: String(pkg.stories_total || 0),
-                    carousels_total: String(pkg.carousels_total || 0),
-                  }));
-                  setPackageMessage("");
-                  setShowAssignPackage(true);
-                }}
-                className="w-full rounded-xl border border-red-600 text-red-600 py-2.5 font-semibold hover:bg-red-50"
-              >
-                Assign This Package
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-
-    <div>
-      <h3 className="text-lg font-bold mb-4">Client Package History</h3>
-
-      <div className="overflow-x-auto rounded-2xl border">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="p-3">Client</th>
-              <th className="p-3">Package</th>
-              <th className="p-3">Price</th>
-              <th className="p-3">Type</th>
-              <th className="p-3">Start Date</th>
-              <th className="p-3">End Date</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {clientPackages.map((item) => {
-              const client = clients.find(
-                (c) => c.id === item.client_id
-              );
-
-              return (
-                <tr key={item.id} className="border-t">
-                  <td className="p-3 font-medium">
-                    {client?.name || "Unknown Client"}
-                  </td>
-                  <td className="p-3">{item.package_name}</td>
-                  <td className="p-3">
-                    {item.currency === "USD" ? "$" : "₹"}
-                    {Number(item.price).toLocaleString("en-IN")}
-                  </td>
-                  <td className="p-3">
-                    {item.is_custom ? "Custom" : "Standard"}
-                  </td>
-                  <td className="p-3">{item.start_date || "—"}</td>
-                  <td className="p-3">{item.end_date || "—"}</td>
-                </tr>
-              );
-            })}
-
-            {clientPackages.length === 0 && (
-              <tr>
-                <td colSpan={6} className="p-6 text-center text-gray-500">
-                  No package assignments yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    {showAssignPackage && (
-      <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-5">
-        <div className="bg-white w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl p-5 sm:p-7">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-xl font-bold">Assign Package</h3>
-              <p className="text-sm text-gray-500">
-                Assign an existing or custom package to a client.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowAssignPackage(false)}
-              className="text-2xl text-gray-500"
-            >
-              ×
-            </button>
-          </div>
-
-          <form onSubmit={saveClientPackageAssignment} className="space-y-5">
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Select Client *
-              </label>
-              <select
-                required
-                value={assignment.client_id}
-                onChange={(e) =>
-                  setAssignment((prev) => ({
-                    ...prev,
-                    client_id: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border p-3"
-              >
-                <option value="">Choose a client</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name} — {client.brand}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Package Type *
-              </label>
-              <select
-                value={assignment.package_type}
-                onChange={(e) => {
-                  const type = e.target.value;
-                  setAssignment((prev) => ({
-                    ...prev,
-                    package_type: type,
-                    package_id: "",
-                    package_name: type === "custom" ? "Custom Package" : "",
-                    price: "",
-                    reels_total: "0",
-                    posts_total: "0",
-                    stories_total: "0",
-                    carousels_total: "0",
-                    description: "",
-                    scope_of_work: "",
-                  }));
-                }}
-                className="w-full rounded-xl border p-3"
-              >
-                <option value="existing">Existing Package</option>
-                <option value="custom">Custom Package</option>
-              </select>
-            </div>
-
-            {assignment.package_type === "existing" && (
-              <div>
-                <label className="block text-sm font-semibold mb-2">
-                  Choose Package *
-                </label>
-                <select
-                  required
-                  value={assignment.package_id}
-                  onChange={(e) =>
-                    handleAssignmentPackageChange(e.target.value)
-                  }
-                  className="w-full rounded-xl border p-3"
+                <button
+                  onClick={() => {
+                    setPackageMessage("");
+                    setAssignment(emptyAssignment);
+                    setShowAssignPackage(true);
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white hover:bg-[#702F40]"
                 >
-                  <option value="">Select package</option>
-                  {packages.map((pkg) => (
-                    <option key={pkg.id} value={pkg.id}>
-                      {pkg.name} - {pkg.currency === "USD" ? "$" : "₹"}
-                      {pkg.price}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+                  <Plus size={17} /> Assign Package
+                </button>
+              </section>
 
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Package Name *
-              </label>
-              <input
-                required
-                value={assignment.package_name}
-                onChange={(e) =>
-                  setAssignment((prev) => ({
-                    ...prev,
-                    package_name: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border p-3"
-                placeholder="Enter package name"
-              />
-            </div>
+              {error && <ErrorBanner message={error} onRetry={loadDashboard} />}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-semibold mb-2">
-                  Agreed Price *
-                </label>
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={assignment.price}
-                  onChange={(e) =>
-                    setAssignment((prev) => ({
-                      ...prev,
-                      price: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border p-3"
-                  placeholder="Enter price"
-                />
-              </div>
+              <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <MiniStat title="Available Packages" value={String(packages.length)} icon={<Package size={18} />} />
+                <MiniStat title="Package Assignments" value={String(clientPackages.length)} icon={<Users size={18} />} />
+                <MiniStat title="Custom Assignments" value={String(clientPackages.filter((item) => item.is_custom).length)} icon={<Sparkles size={18} />} />
+              </section>
 
-              <div>
-                <label className="block text-sm font-semibold mb-2">
-                  Currency
-                </label>
-                <select
-                  value={assignment.currency}
-                  onChange={(e) =>
-                    setAssignment((prev) => ({
-                      ...prev,
-                      currency: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border p-3"
-                >
-                  <option value="INR">INR (₹)</option>
-                  <option value="USD">USD ($)</option>
-                </select>
-              </div>
-            </div>
+              <section>
+                <div className="mb-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Package catalog</p>
+                  <h3 className="mt-1 font-display text-2xl font-semibold">Available Packages</h3>
+                </div>
 
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Monthly Deliverables
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                  ["Reels", "reels_total"],
-                  ["Posts", "posts_total"],
-                  ["Stories", "stories_total"],
-                  ["Carousels", "carousels_total"],
-                ].map(([label, field]) => (
-                  <div key={field}>
-                    <label className="block text-xs text-gray-500 mb-1">
-                      {label}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={assignment[field as keyof typeof assignment] as string}
-                      onChange={(e) =>
-                        setAssignment((prev) => ({
-                          ...prev,
-                          [field]: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-xl border p-3"
-                    />
+                {packages.length === 0 ? (
+                  <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-8 text-center text-sm text-[#98747D]">
+                    No packages found in your database.
                   </div>
-                ))}
-              </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {packages.map((pkg) => (
+                      <div key={pkg.id} className="flex flex-col rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-display text-xl font-semibold text-[#552632]">{pkg.name}</h4>
+                          <span className="rounded-full bg-[#F0E1E3] px-3 py-1 text-[10px] font-semibold text-[#702F40]">
+                            {pkg.market}
+                          </span>
+                        </div>
+
+                        <p className="mt-4 font-display text-3xl font-semibold text-[#552632]">
+                          {money(Number(pkg.price || 0), pkg.currency)}
+                          <span className="ml-1 text-xs font-normal text-[#98747D]">/ package</span>
+                        </p>
+
+                        <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-[#F3ECEE] p-4 text-sm text-[#70545D]">
+                          <p>Reels: <b className="text-[#552632]">{pkg.reels_total}</b></p>
+                          <p>Posts: <b className="text-[#552632]">{pkg.posts_total}</b></p>
+                          <p>Stories: <b className="text-[#552632]">{pkg.stories_total}</b></p>
+                          <p>Carousels: <b className="text-[#552632]">{pkg.carousels_total}</b></p>
+                        </div>
+
+                        <button
+                          onClick={() => {
+                            setAssignment({
+                              ...emptyAssignment,
+                              package_type: "existing",
+                              package_id: pkg.id,
+                              package_name: pkg.name,
+                              price: String(pkg.price || 0),
+                              currency: pkg.currency || "INR",
+                              reels_total: String(pkg.reels_total || 0),
+                              posts_total: String(pkg.posts_total || 0),
+                              stories_total: String(pkg.stories_total || 0),
+                              carousels_total: String(pkg.carousels_total || 0),
+                            });
+                            setPackageMessage("");
+                            setShowAssignPackage(true);
+                          }}
+                          className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-[#963E50] bg-white py-3 text-sm font-semibold text-[#702F40] transition hover:bg-[#F8ECEE]"
+                        >
+                          Assign This Package <ArrowUpRight size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="overflow-hidden rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] shadow-sm">
+                <div className="border-b border-[#E8DFE1] p-5 sm:p-7">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Assignment records</p>
+                  <h3 className="mt-1 font-display text-2xl font-semibold">Client Package History</h3>
+                  <p className="mt-1 text-xs text-[#98747D]">A record of packages assigned to each client.</p>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[750px] text-left text-sm">
+                    <thead className="bg-[#F1E9EB] text-[10px] uppercase tracking-[0.12em] text-[#805E68]">
+                      <tr>
+                        <th className="px-6 py-4">Client</th>
+                        <th className="px-5 py-4">Package</th>
+                        <th className="px-5 py-4">Price</th>
+                        <th className="px-5 py-4">Type</th>
+                        <th className="px-5 py-4">Start Date</th>
+                        <th className="px-5 py-4">End Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EAE1E3]">
+                      {clientPackages.map((item) => {
+                        const client = clients.find((c) => c.id === item.client_id);
+                        return (
+                          <tr key={item.id} className="hover:bg-[#F7F1F2]">
+                            <td className="px-6 py-4">
+                              <p className="font-semibold text-[#552632]">{client?.name || "Unknown Client"}</p>
+                              <p className="mt-1 text-xs text-[#98747D]">{client?.brand || ""}</p>
+                            </td>
+                            <td className="px-5 py-4">{item.package_name}</td>
+                            <td className="px-5 py-4 font-semibold">{money(Number(item.price), item.currency)}</td>
+                            <td className="px-5 py-4">
+                              <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${item.is_custom ? "bg-[#FFF1D9] text-[#93651D]" : "bg-[#E7F0E8] text-[#416A4A]"}`}>
+                                {item.is_custom ? "Custom" : "Standard"}
+                              </span>
+                            </td>
+                            <td className="px-5 py-4 text-xs">{formatDate(item.start_date)}</td>
+                            <td className="px-5 py-4 text-xs">{formatDate(item.end_date)}</td>
+                          </tr>
+                        );
+                      })}
+
+                      {clientPackages.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-8 text-center text-sm text-[#98747D]">
+                            No package assignments yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {/* ASSIGN PACKAGE MODAL */}
+              {showAssignPackage && (
+                <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3 sm:p-5">
+                  <div className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-7">
+                    <div className="mb-6 flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#98747D]">Client package setup</p>
+                        <h3 className="mt-1 font-display text-2xl font-semibold text-[#552632]">Assign Package</h3>
+                        <p className="mt-1 text-sm text-[#70545D]">Choose a catalog package or create a custom package.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAssignPackage(false);
+                          setPackageMessage("");
+                        }}
+                        className="rounded-xl border border-[#E1D6D9] bg-white p-2 text-[#552632]"
+                        aria-label="Close modal"
+                      >
+                        <X size={19} />
+                      </button>
+                    </div>
+
+                    <form onSubmit={saveClientPackageAssignment} className="space-y-5">
+                      <div>
+                        <label className="mb-2 block text-sm font-semibold text-[#552632]">Select Client *</label>
+                        <select
+                          required
+                          value={assignment.client_id}
+                          onChange={(e) => setAssignment((prev) => ({ ...prev, client_id: e.target.value }))}
+                          className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                        >
+                          <option value="">Choose a client</option>
+                          {clients.map((client) => (
+                            <option key={client.id} value={client.id}>
+                              {client.name} — {client.brand}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-2 block text-sm font-semibold text-[#552632]">Package Type *</label>
+                        <select
+                          value={assignment.package_type}
+                          onChange={(e) => {
+                            const type = e.target.value;
+                            setAssignment((prev) => ({
+                              ...emptyAssignment,
+                              client_id: prev.client_id,
+                              package_type: type,
+                              package_name: type === "custom" ? "Custom Package" : "",
+                              currency: prev.currency,
+                            }));
+                            setPackageMessage("");
+                          }}
+                          className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                        >
+                          <option value="existing">Existing Package</option>
+                          <option value="custom">Custom Package</option>
+                        </select>
+                      </div>
+
+                      {assignment.package_type === "existing" ? (
+                        <>
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold text-[#552632]">Choose Package *</label>
+                            <select
+                              required
+                              value={assignment.package_id}
+                              onChange={(e) => handleAssignmentPackageChange(e.target.value)}
+                              className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                            >
+                              <option value="">Select package</option>
+                              {packages.map((pkg) => (
+                                <option key={pkg.id} value={pkg.id}>
+                                  {pkg.name} — {money(Number(pkg.price), pkg.currency)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {assignment.package_id ? (
+                            <div className="space-y-4 rounded-2xl border border-[#E1D6D9] bg-[#F3ECEE] p-4 sm:p-5">
+                              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                                <div>
+                                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#98747D]">Selected package details</p>
+                                  <h4 className="mt-1 font-display text-2xl font-semibold text-[#552632]">{assignment.package_name}</h4>
+                                </div>
+                                <p className="text-xl font-semibold text-[#552632]">
+                                  {money(Number(assignment.price || 0), assignment.currency)}
+                                </p>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                {[
+                                  ["Reels", assignment.reels_total],
+                                  ["Posts", assignment.posts_total],
+                                  ["Stories", assignment.stories_total],
+                                  ["Carousels", assignment.carousels_total],
+                                ].map(([label, value]) => (
+                                  <div key={label} className="rounded-xl border border-[#E1D6D9] bg-white p-3">
+                                    <p className="text-[10px] text-[#98747D]">{label}</p>
+                                    <p className="mt-1 text-lg font-semibold text-[#552632]">{value}</p>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <p className="text-xs text-[#805E68]">
+                                Package name, price, currency and deliverables are automatically loaded from your package catalog.
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="rounded-xl border border-dashed border-[#D9CDD1] bg-[#F7F1F2] p-4 text-sm text-[#805E68]">
+                              Select a package to automatically load its details.
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold text-[#552632]">Custom Package Name *</label>
+                            <input
+                              required
+                              value={assignment.package_name}
+                              onChange={(e) => setAssignment((prev) => ({ ...prev, package_name: e.target.value }))}
+                              className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                              placeholder="Enter custom package name"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-2 block text-sm font-semibold text-[#552632]">Agreed Price *</label>
+                              <input
+                                required
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={assignment.price}
+                                onChange={(e) => setAssignment((prev) => ({ ...prev, price: e.target.value }))}
+                                className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                                placeholder="Enter price"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="mb-2 block text-sm font-semibold text-[#552632]">Currency</label>
+                              <select
+                                value={assignment.currency}
+                                onChange={(e) => setAssignment((prev) => ({ ...prev, currency: e.target.value }))}
+                                className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                              >
+                                <option value="INR">INR (₹)</option>
+                                <option value="USD">USD ($)</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold text-[#552632]">Monthly Deliverables</label>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                              {[
+                                ["Reels", "reels_total"],
+                                ["Posts", "posts_total"],
+                                ["Stories", "stories_total"],
+                                ["Carousels", "carousels_total"],
+                              ].map(([label, field]) => (
+                                <div key={field}>
+                                  <label className="mb-1 block text-xs text-[#98747D]">{label}</label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={assignment[field as keyof typeof assignment] as string}
+                                    onChange={(e) => setAssignment((prev) => ({ ...prev, [field]: e.target.value }))}
+                                    className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold text-[#552632]">Description</label>
+                            <textarea
+                              rows={2}
+                              value={assignment.description}
+                              onChange={(e) => setAssignment((prev) => ({ ...prev, description: e.target.value }))}
+                              className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                              placeholder="Package description"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold text-[#552632]">Scope of Work</label>
+                            <textarea
+                              rows={3}
+                              value={assignment.scope_of_work}
+                              onChange={(e) => setAssignment((prev) => ({ ...prev, scope_of_work: e.target.value }))}
+                              className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                              placeholder="Enter services and deliverables included..."
+                            />
+                          </div>
+                        </>
+                      )}
+
+                      <div>
+                        <label className="mb-2 block text-sm font-semibold text-[#552632]">Billing Cycle</label>
+                        <select
+                          value={assignment.billing_cycle}
+                          onChange={(e) => setAssignment((prev) => ({ ...prev, billing_cycle: e.target.value }))}
+                          className="w-full rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                        >
+                          <option value="monthly">Monthly</option>
+                          <option value="quarterly">Quarterly</option>
+                          <option value="half-yearly">Half Yearly</option>
+                          <option value="yearly">Yearly</option>
+                          <option value="one-time">One Time</option>
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-2 block text-sm font-semibold text-[#552632]">Start Date</label>
+                          <input
+                            type="date"
+                            value={assignment.start_date}
+                            onChange={(e) => setAssignment((prev) => ({ ...prev, start_date: e.target.value }))}
+                            className="w-full min-w-0 rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-2 block text-sm font-semibold text-[#552632]">End Date</label>
+                          <input
+                            type="date"
+                            value={assignment.end_date}
+                            onChange={(e) => setAssignment((prev) => ({ ...prev, end_date: e.target.value }))}
+                            className="w-full min-w-0 rounded-xl border border-[#DED1D5] bg-white p-3 text-sm outline-none focus:border-[#963E50]"
+                          />
+                        </div>
+                      </div>
+
+                      {packageMessage && (
+                        <p role="alert" className="break-words rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">
+                          {packageMessage}
+                        </p>
+                      )}
+
+                      <div className="flex flex-col-reverse gap-3 border-t border-[#E8DFE1] pt-5 sm:flex-row sm:justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAssignPackage(false);
+                            setPackageMessage("");
+                          }}
+                          className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#70545D]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={assigningPackage || clients.length === 0 || (assignment.package_type === "existing" && !assignment.package_id)}
+                          className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                        >
+                          {assigningPackage && <Loader2 size={16} className="animate-spin" />}
+                          {assigningPackage ? "Saving..." : "Save Assignment"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
             </div>
-
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Billing Cycle
-              </label>
-              <select
-                value={assignment.billing_cycle}
-                onChange={(e) =>
-                  setAssignment((prev) => ({
-                    ...prev,
-                    billing_cycle: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border p-3"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="half-yearly">Half Yearly</option>
-                <option value="yearly">Yearly</option>
-                <option value="one-time">One Time</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-semibold mb-2">
-                  Start Date
-                </label>
-                <input
-                  type="date"
-                  value={assignment.start_date}
-                  onChange={(e) =>
-                    setAssignment((prev) => ({
-                      ...prev,
-                      start_date: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border p-3"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold mb-2">
-                  End Date
-                </label>
-                <input
-                  type="date"
-                  value={assignment.end_date}
-                  onChange={(e) =>
-                    setAssignment((prev) => ({
-                      ...prev,
-                      end_date: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-xl border p-3"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Description
-              </label>
-              <textarea
-                rows={2}
-                value={assignment.description}
-                onChange={(e) =>
-                  setAssignment((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border p-3"
-                placeholder="Package description"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold mb-2">
-                Scope of Work
-              </label>
-              <textarea
-                rows={3}
-                value={assignment.scope_of_work}
-                onChange={(e) =>
-                  setAssignment((prev) => ({
-                    ...prev,
-                    scope_of_work: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border p-3"
-                placeholder="Enter services and deliverables included..."
-              />
-            </div>
-
-            {packageMessage && (
-              <p className="text-sm text-red-600">{packageMessage}</p>
-            )}
-
-            <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-3">
-              <button
-                type="button"
-                onClick={() => setShowAssignPackage(false)}
-                className="rounded-xl border px-5 py-3 font-semibold"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                disabled={assigningPackage}
-                className="rounded-xl bg-red-600 px-6 py-3 text-white font-semibold disabled:opacity-50"
-              >
-                {assigningPackage ? "Saving..." : "Save Assignment"}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    )}
-  </div>
-)}
+          )}
 
         </main>
       </div>
 
-            {/* ADD CLIENT MODAL */}
+      {/* ADD CLIENT MODAL */}
       {showAddClient && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
           <div className="my-auto w-full max-w-xl rounded-3xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-2xl sm:p-8">
@@ -2159,7 +1903,9 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                 <h3 className="mt-2 font-display text-3xl font-semibold text-[#552632]">Add New Client</h3>
                 <p className="mt-1 text-sm text-[#806B72]">Create a client record in your agency database.</p>
               </div>
-              <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#E1D6D9] bg-white p-2 text-[#552632]"><X size={19} /></button>
+              <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#E1D6D9] bg-white p-2 text-[#552632]">
+                <X size={19} />
+              </button>
             </div>
 
             <form onSubmit={handleAddClient} className="space-y-4">
@@ -2171,12 +1917,17 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
               </div>
 
               <SelectField label="Market" value={newClient.market} onChange={handleMarketChange}>
-                <option value="IN">India (INR ₹)</option><option value="International">International (USD $)</option>
+                <option value="IN">India (INR ₹)</option>
+                <option value="International">International (USD $)</option>
               </SelectField>
 
               <SelectField label="Package" value={newClient.package_id} required onChange={handlePackageChange}>
                 <option value="">Select a package</option>
-                {availablePackages.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(Number(p.price), p.currency)}</option>)}
+                {availablePackages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {money(Number(p.price), p.currency)}
+                  </option>
+                ))}
               </SelectField>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -2192,15 +1943,24 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
               </div>
 
               <SelectField label="Status" value={newClient.status} onChange={(v) => setNewClient({ ...newClient, status: v })}>
-                <option value="active">Active</option><option value="inactive">Inactive</option><option value="paused">Paused</option><option value="completed">Completed</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="paused">Paused</option>
+                <option value="completed">Completed</option>
               </SelectField>
 
               <TextAreaField label="Additional Notes" value={newClient.notes} onChange={(v) => setNewClient({ ...newClient, notes: v })} placeholder="Payment terms, onboarding details or other notes..." />
 
-              {formMessage && <p role="alert" className="break-words rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">{formMessage}</p>}
+              {formMessage && (
+                <p role="alert" className="break-words rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">
+                  {formMessage}
+                </p>
+              )}
 
               <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-                <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#70545D]">Cancel</button>
+                <button type="button" onClick={() => setShowAddClient(false)} className="rounded-xl border border-[#D9CDD1] bg-white px-5 py-3 text-sm font-semibold text-[#70545D]">
+                  Cancel
+                </button>
                 <button type="submit" disabled={savingClient || availablePackages.length === 0} className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
                   {savingClient && <Loader2 size={16} className="animate-spin" />}
                   {savingClient ? "Saving Client..." : "Save Client"}
@@ -2226,7 +1986,9 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                   <p className="text-sm text-[#98747D]">{selectedClient.brand}</p>
                 </div>
               </div>
-              <button onClick={() => setSelectedClient(null)} className="rounded-xl border border-[#E1D6D9] bg-white p-2"><X size={18} /></button>
+              <button onClick={() => setSelectedClient(null)} className="rounded-xl border border-[#E1D6D9] bg-white p-2">
+                <X size={18} />
+              </button>
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -2246,7 +2008,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
               ))}
             </div>
 
-            {/* UPDATE CLIENT STATUS */}
             <div className="mt-4 rounded-xl border border-[#E1D6D9] bg-white p-4">
               <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#98747D]">
                 Update Client Status
@@ -2263,9 +2024,7 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                 <option value="completed">Completed</option>
               </select>
               {savingStatus && <p className="mt-2 text-xs text-[#98747D]">Updating status...</p>}
-              {statusMessage && (
-                <p className="mt-2 break-words text-xs text-[#702F40]">{statusMessage}</p>
-              )}
+              {statusMessage && <p className="mt-2 break-words text-xs text-[#702F40]">{statusMessage}</p>}
             </div>
 
             <div className="mt-5 rounded-xl border border-[#E1D6D9] p-4">
@@ -2299,7 +2058,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
               </div>
             )}
 
-            {/* UPDATED ACTION BUTTONS */}
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <button
                 onClick={() => {
@@ -2307,33 +2065,27 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
                   setSelectedClient(null);
                   setActiveSection("Content Management");
                   setContentFilterClient(clientId);
-                  setContentForm({
-                    ...blankContent,
-                    client_id: clientId,
-                  });
+                  setContentForm({ ...blankContent, client_id: clientId });
                   setEditingContentId(null);
                   setContentMessage("");
                 }}
                 className="flex items-center justify-center gap-2 rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white"
               >
-                <Clapperboard size={16} />
-                Manage Content
+                <Clapperboard size={16} /> Manage Content
               </button>
 
               <button
                 onClick={() => setShowLoginModal(true)}
                 className="flex items-center justify-center gap-2 rounded-xl border border-[#D9CDD1] bg-white px-4 py-3 text-sm font-semibold text-[#552632]"
               >
-                <KeyRound size={16} />
-                Manage Login
+                <KeyRound size={16} /> Manage Login
               </button>
 
               <button
                 onClick={() => setShowDeleteClient(true)}
                 className="flex items-center justify-center gap-2 rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] px-4 py-3 text-sm font-semibold text-[#963E50]"
               >
-                <Trash2 size={16} />
-                Delete Client
+                <Trash2 size={16} /> Delete Client
               </button>
             </div>
           </div>
@@ -2393,8 +2145,7 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
             </h3>
 
             <p className="mt-2 text-sm leading-6 text-[#70545D]">
-              You are about to permanently delete{" "}
-              <strong>{selectedClient.name}</strong> from your client database.
+              You are about to permanently delete <strong>{selectedClient.name}</strong> from your client database.
             </p>
 
             <div className="mt-4 rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3">
@@ -2411,7 +2162,6 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
               >
                 Cancel
               </button>
-
               <button
                 disabled={deletingClient}
                 onClick={() => void deleteClient()}
@@ -2434,8 +2184,12 @@ async function handleAddClient(event: FormEvent<HTMLFormElement>) {
               This will permanently remove this content item from the tracker.
             </p>
             <div className="mt-6 flex justify-end gap-3">
-              <button onClick={() => setDeleteContentId(null)} className="rounded-xl border border-[#D9CDD1] bg-white px-4 py-2 text-sm">Cancel</button>
-              <button onClick={() => void deleteContent(deleteContentId)} className="rounded-xl bg-[#8B3045] px-4 py-2 text-sm font-semibold text-white">Delete</button>
+              <button onClick={() => setDeleteContentId(null)} className="rounded-xl border border-[#D9CDD1] bg-white px-4 py-2 text-sm">
+                Cancel
+              </button>
+              <button onClick={() => void deleteContent(deleteContentId)} className="rounded-xl bg-[#8B3045] px-4 py-2 text-sm font-semibold text-white">
+                Delete
+              </button>
             </div>
           </div>
         </div>
@@ -2569,7 +2323,9 @@ function StatCard({
       </div>
       <p className="mt-4 break-words font-display text-2xl font-semibold text-[#552632] sm:text-3xl">{value}</p>
       <p className="mt-1 text-[11px] text-[#98747D]">{detail}</p>
-      <p className="mt-4 flex items-center gap-1 text-[10px] font-medium text-[#66836C]"><ArrowUpRight size={13} />{trend}</p>
+      <p className="mt-4 flex items-center gap-1 text-[10px] font-medium text-[#66836C]">
+        <ArrowUpRight size={13} />{trend}
+      </p>
     </div>
   );
 }

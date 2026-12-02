@@ -328,6 +328,13 @@ supabase.from("client_packages").select("*")
 setClientPackages(clientPackageRows);
 
       const packageMap = new Map(packageRows.map((p) => [p.id, p]));
+      const latestPackageByClient = new Map<string, ClientPackageRecord>();
+
+clientPackageRows.forEach((item) => {
+  if (!latestPackageByClient.has(item.client_id)) {
+    latestPackageByClient.set(item.client_id, item);
+  }
+});
       const byClient = new Map<string, ContentRecord[]>();
 
       contentRows.forEach((item) => {
@@ -337,8 +344,24 @@ setClientPackages(clientPackageRows);
       });
 
       const mapped: ClientView[] = clientRows.map((c) => {
-        const pkg = c.package_id ? packageMap.get(c.package_id) : undefined;
-        const items = byClient.get(c.id) ?? [];
+  const snapshot = latestPackageByClient.get(c.id);
+
+  const catalogPackage = c.package_id
+    ? packageMap.get(c.package_id)
+    : undefined;
+
+const pkg = snapshot
+  ? {
+      id: snapshot.package_id || "",
+      name: snapshot.package_name,
+      price: snapshot.price,
+      currency: snapshot.currency,
+      reels_total: snapshot.reels_total,
+      stories_total: snapshot.stories_total,
+      posts_total: snapshot.posts_total,
+      carousels_total: snapshot.carousels_total,
+    }
+  : catalogPackage;
 
         // Published count / Total package deliverables
         const countType = (type: string, packageTotal: number) => {
@@ -368,7 +391,7 @@ setClientPackages(clientPackageRows);
           brand: c.business_name || "Business not specified",
           phone: c.phone || "",
           package: pkg?.name || "No package",
-          packageId: c.package_id || "",
+          packageId: snapshot?.package_id || c.package_id || (snapshot ? snapshot.id : ""),
           price: Number(c.package_price ?? pkg?.price ?? 0),
           agreedPrice: Number(
             c.agreed_price ?? c.package_price ?? pkg?.price ?? 0

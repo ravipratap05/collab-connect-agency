@@ -2037,7 +2037,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                   {Object.entries(monthlyPaymentsByCurrency).length ? Object.entries(monthlyPaymentsByCurrency).map(([currency, amount]) => (
                     <div key={currency} className="min-w-[150px] rounded-xl bg-[#F3ECEE] px-4 py-3">
                       <p className="text-xs text-[#98747D]">{currency}</p>
-                      <p className="mt-1 text-xl font-semibold text-[#552632]">{money(amount, currency)}</p>
+                      <p className="mt-1 font-sans tabular-nums text-xl font-semibold text-[#552632]">{money(amount, currency)}</p>
                     </div>
                   )) : <p className="text-sm text-[#98747D]">No paid payments recorded for the current month yet.</p>}
                 </div>
@@ -2582,7 +2582,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
 
                     <td className="px-5 py-4 text-sm">{invoice.package_name}</td>
 
-                    <td className="px-5 py-4 text-sm font-semibold">
+                    <td className="px-5 py-4 font-sans tabular-nums text-sm font-semibold">
                       {money(Number(invoice.package_price), invoice.currency)}
                     </td>
 
@@ -2692,7 +2692,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                 <p className="mt-1 font-semibold text-[#552632]">
                   {snapshot?.package_name || client?.package}
                 </p>
-                <p className="mt-1 text-lg font-semibold text-[#552632]">
+                <p className="mt-1 font-sans tabular-nums text-lg font-semibold text-[#552632]">
                   {money(Number(snapshot?.price ?? client?.agreedPrice ?? 0), snapshot?.currency || client?.currency || "INR")}
                 </p>
                 <p className="mt-1 text-xs text-[#805E68]">
@@ -2872,14 +2872,14 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
               <div className="space-y-3">
                 <div className="flex justify-between gap-3 text-sm">
                   <span className="text-[#98747D]">Total Invoice</span>
-                  <span className="font-semibold text-[#552632]">
+                  <span className="font-sans tabular-nums font-semibold text-[#552632]">
                     {money(Number(selectedInvoice.package_price), selectedInvoice.currency)}
                   </span>
                 </div>
 
                 <div className="flex justify-between gap-3 text-sm">
                   <span className="text-[#98747D]">Total Paid</span>
-                  <span className="font-semibold text-green-700">
+                  <span className="font-sans tabular-nums font-semibold text-green-700">
                     {money(paidAmount, selectedInvoice.currency)}
                   </span>
                 </div>
@@ -2888,7 +2888,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                   <span className="font-semibold text-[#552632]">
                     Outstanding
                   </span>
-                  <span className="text-lg font-bold text-[#963E50]">
+                  <span className="font-sans tabular-nums text-lg font-bold text-[#963E50]">
                     {money(outstanding, selectedInvoice.currency)}
                   </span>
                 </div>
@@ -2961,7 +2961,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                           </p>
                         </div>
 
-                        <span className="shrink-0 text-sm font-bold text-green-700">
+                        <span className="shrink-0 font-sans tabular-nums text-sm font-bold text-green-700">
                           {money(Number(payment.amount), payment.currency || selectedInvoice.currency)}
                         </span>
                       </div>
@@ -3391,9 +3391,9 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                   <label className="text-xs font-semibold text-[#552632]">1 USD = ₹ <input type="number" min="0" step="0.01" value={exchangeRate} onChange={e => setExchangeRate(e.target.value)} placeholder="Enter rate" className="ml-2 w-32 rounded-xl border border-[#D9CDD1] bg-white px-3 py-2 text-sm" /></label>
                 </div>
                 <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl bg-[#F3ECEE] p-4"><p className="text-xs text-[#805E68]">Revenue equivalent</p><p className="mt-2 text-xl font-semibold text-[#552632]">{money(convertedRevenueINR, "INR")}</p></div>
-                  <div className="rounded-xl bg-[#F3ECEE] p-4"><p className="text-xs text-[#805E68]">Expense equivalent</p><p className="mt-2 text-xl font-semibold text-[#552632]">{money(convertedExpensesINR, "INR")}</p></div>
-                  <div className="rounded-xl bg-[#F0E5E7] p-4"><p className="text-xs text-[#805E68]">Estimated profit</p><p className="mt-2 text-xl font-semibold text-[#552632]">{exchange > 0 ? money(convertedRevenueINR - convertedExpensesINR, "INR") : "Set exchange rate"}</p></div>
+                  <div className="rounded-xl bg-[#F3ECEE] p-4"><p className="text-xs text-[#805E68]">Revenue equivalent</p><p className="mt-2 font-sans tabular-nums text-xl font-semibold text-[#552632]">{money(convertedRevenueINR, "INR")}</p></div>
+                  <div className="rounded-xl bg-[#F3ECEE] p-4"><p className="text-xs text-[#805E68]">Expense equivalent</p><p className="mt-2 font-sans tabular-nums text-xl font-semibold text-[#552632]">{money(convertedExpensesINR, "INR")}</p></div>
+                  <div className="rounded-xl bg-[#F0E5E7] p-4"><p className="text-xs text-[#805E68]">Estimated profit</p><p className="mt-2 font-sans tabular-nums text-xl font-semibold text-[#552632]">{exchange > 0 ? money(convertedRevenueINR - convertedExpensesINR, "INR") : "Set exchange rate"}</p></div>
                 </div>
                 <p className="mt-3 text-[11px] text-[#98747D]">Profit is an estimate based only on recorded expenses and paid payment entries. Recurring expenses are not auto-generated; add each occurrence when paid.</p>
               </section>
@@ -3418,7 +3418,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
 
               <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                 <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">{editingExpenseId ? "Edit Agency Expense" : "Add Agency Expense"}</h3><form onSubmit={saveExpense} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><input required value={expenseForm.title} onChange={e=>setExpenseForm(p=>({...p,title:e.target.value}))} placeholder="Expense title" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm">{["Software","Marketing","Salary","Freelancer","Internet","Travel","Equipment","Other"].map(v=><option key={v}>{v}</option>)}</select><input required type="number" min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm(p=>({...p,amount:e.target.value}))} placeholder="Amount" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.currency} onChange={e=>setExpenseForm(p=>({...p,currency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option>INR</option><option>USD</option></select><input required type="date" value={expenseForm.expense_date} onChange={e=>setExpenseForm(p=>({...p,expense_date:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><input value={expenseForm.vendor} onChange={e=>setExpenseForm(p=>({...p,vendor:e.target.value}))} placeholder="Vendor (optional)" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><label className="flex items-center gap-2 text-sm text-[#70545D]"><input type="checkbox" checked={expenseForm.is_recurring} onChange={e=>setExpenseForm(p=>({...p,is_recurring:e.target.checked}))}/> Recurring expense</label>{expenseForm.is_recurring&&<select value={expenseForm.recurring_frequency} onChange={e=>setExpenseForm(p=>({...p,recurring_frequency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="weekly">Weekly</option></select>}<textarea value={expenseForm.notes} onChange={e=>setExpenseForm(p=>({...p,notes:e.target.value}))} placeholder="Notes" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm sm:col-span-2"/><button disabled={savingExpense} className="rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{savingExpense?(editingExpenseId?"Updating...":"Saving..."):(editingExpenseId?"Update Expense":"Save Expense")}</button>{editingExpenseId&&<button type="button" onClick={cancelEditExpense} className="rounded-xl border border-[#D9CDD1] px-4 py-3 text-sm font-semibold text-[#70545D] sm:col-span-2">Cancel Edit</button>}</form>{expenseMessage&&<p className="mt-3 text-xs text-[#702F40]">{expenseMessage}</p>}</div>
-                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Recent Expenses</h3><div className="mt-4 space-y-3">{expenses.slice(0,8).map(exp=><div key={exp.id} className="flex items-center justify-between gap-3 border-b border-[#EAE1E3] pb-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{exp.title}</p><p className="text-xs text-[#98747D]">{formatDate(exp.expense_date)} · {exp.category}{exp.is_recurring?" · Recurring":""}</p></div><div className="flex shrink-0 items-center gap-3"><p className="text-sm font-semibold">{money(Number(exp.amount),exp.currency)}</p><button type="button" onClick={()=>startEditExpense(exp)} aria-label={`Edit ${exp.title}`} title="Edit expense" className="rounded-lg p-2 text-[#702F40] hover:bg-[#F1E9EB]"><Pencil size={15}/></button><button type="button" onClick={()=>deleteExpense(exp)} disabled={deletingExpenseId===exp.id} aria-label={`Delete ${exp.title}`} title="Delete expense" className="rounded-lg p-2 text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={15}/></button></div></div>)}{expenses.length===0&&<p className="text-sm text-[#98747D]">No expenses recorded yet.</p>}</div></div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Recent Expenses</h3><div className="mt-4 space-y-3">{expenses.slice(0,8).map(exp=><div key={exp.id} className="flex items-center justify-between gap-3 border-b border-[#EAE1E3] pb-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{exp.title}</p><p className="text-xs text-[#98747D]">{formatDate(exp.expense_date)} · {exp.category}{exp.is_recurring?" · Recurring":""}</p></div><div className="flex shrink-0 items-center gap-3"><p className="font-sans tabular-nums text-sm font-semibold">{money(Number(exp.amount),exp.currency)}</p><button type="button" onClick={()=>startEditExpense(exp)} aria-label={`Edit ${exp.title}`} title="Edit expense" className="rounded-lg p-2 text-[#702F40] hover:bg-[#F1E9EB]"><Pencil size={15}/></button><button type="button" onClick={()=>deleteExpense(exp)} disabled={deletingExpenseId===exp.id} aria-label={`Delete ${exp.title}`} title="Delete expense" className="rounded-lg p-2 text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={15}/></button></div></div>)}{expenses.length===0&&<p className="text-sm text-[#98747D]">No expenses recorded yet.</p>}</div></div>
               </section>
             </div>
           )}
@@ -3492,7 +3492,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                           </span>
                         </div>
 
-                        <p className="mt-4 font-display text-3xl font-semibold text-[#552632]">
+                        <p className="mt-4 font-sans tabular-nums text-3xl font-semibold text-[#552632]">
                           {money(Number(pkg.price || 0), pkg.currency)}
                           <span className="ml-1 text-xs font-normal text-[#98747D]">/ package</span>
                         </p>
@@ -3585,7 +3585,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                               <p className="mt-1 text-xs text-[#98747D]">{client?.brand || ""}</p>
                             </td>
                             <td className="px-5 py-4">{item.package_name}</td>
-                            <td className="px-5 py-4 font-semibold">{money(Number(item.price), item.currency)}</td>
+                            <td className="px-5 py-4 font-sans tabular-nums font-semibold">{money(Number(item.price), item.currency)}</td>
                             <td className="px-5 py-4">
                               <span className={`rounded-full px-3 py-1 text-[10px] font-semibold ${item.is_custom ? "bg-[#FFF1D9] text-[#93651D]" : "bg-[#E7F0E8] text-[#416A4A]"}`}>
                                 {item.is_custom ? "Custom" : "Standard"}
@@ -4352,7 +4352,7 @@ function StatCard({
         <p className="text-xs font-medium text-[#805E68]">{title}</p>
         <div className="rounded-xl bg-[#F0E1E3] p-2 text-[#702F40]">{icon}</div>
       </div>
-      <p className="mt-4 break-words font-display text-2xl font-semibold text-[#552632] sm:text-3xl">{value}</p>
+      <p className="mt-4 break-words font-sans tabular-nums text-2xl font-semibold text-[#552632] sm:text-3xl">{value}</p>
       <p className="mt-1 text-[11px] text-[#98747D]">{detail}</p>
       <p className="mt-4 flex items-center gap-1 text-[10px] font-medium text-[#66836C]">
         <ArrowUpRight size={13} />{trend}

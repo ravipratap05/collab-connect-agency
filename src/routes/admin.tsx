@@ -325,6 +325,8 @@ function AdminDashboard() {
   const [exchangeRate, setExchangeRate] = useState("0");
   const [expenseMessage, setExpenseMessage] = useState("");
   const [savingExpense, setSavingExpense] = useState(false);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
   const [expenseForm, setExpenseForm] = useState({
     title: "", category: "Software", amount: "", currency: "INR",
     expense_date: new Date().toISOString().slice(0, 10), is_recurring: false,
@@ -901,21 +903,61 @@ const [invoiceForm, setInvoiceForm] = useState({
     setExpenseMessage("");
     try {
       const supabase = createSupabaseClient() as any;
-      const { error } = await supabase.from("agency_expenses").insert({
+      const payload = {
         title: expenseForm.title.trim(), category: expenseForm.category,
         amount, currency: expenseForm.currency, expense_date: expenseForm.expense_date,
         is_recurring: expenseForm.is_recurring,
         recurring_frequency: expenseForm.is_recurring ? expenseForm.recurring_frequency : null,
         vendor: expenseForm.vendor.trim() || null, notes: expenseForm.notes.trim() || null,
-      });
-      if (error) throw error;
+      };
+      const result = editingExpenseId
+        ? await supabase.from("agency_expenses").update(payload).eq("id", editingExpenseId)
+        : await supabase.from("agency_expenses").insert(payload);
+      if (result.error) throw result.error;
       setExpenseForm({ title: "", category: "Software", amount: "", currency: "INR", expense_date: new Date().toISOString().slice(0, 10), is_recurring: false, recurring_frequency: "monthly", vendor: "", notes: "" });
-      setExpenseMessage("Expense saved successfully.");
+      setExpenseMessage(editingExpenseId ? "Expense updated successfully." : "Expense saved successfully.");
+      setEditingExpenseId(null);
       await loadDashboard();
     } catch (err) {
       setExpenseMessage(getErrorMessage(err));
     } finally {
       setSavingExpense(false);
+    }
+  }
+
+  function startEditExpense(exp: ExpenseRecord) {
+    setEditingExpenseId(exp.id);
+    setExpenseForm({
+      title: exp.title, category: exp.category, amount: String(exp.amount),
+      currency: exp.currency, expense_date: exp.expense_date,
+      is_recurring: exp.is_recurring, recurring_frequency: exp.recurring_frequency || "monthly",
+      vendor: exp.vendor || "", notes: exp.notes || "",
+    });
+    setExpenseMessage("Editing expense. Update the fields and save your changes.");
+  }
+
+  function cancelEditExpense() {
+    setEditingExpenseId(null);
+    setExpenseForm({ title: "", category: "Software", amount: "", currency: "INR", expense_date: new Date().toISOString().slice(0, 10), is_recurring: false, recurring_frequency: "monthly", vendor: "", notes: "" });
+    setExpenseMessage("");
+  }
+
+  async function deleteExpense(exp: ExpenseRecord) {
+    const confirmed = window.confirm(`Delete expense "${exp.title}" (${money(Number(exp.amount), exp.currency)})? This cannot be undone.`);
+    if (!confirmed || deletingExpenseId) return;
+    setDeletingExpenseId(exp.id);
+    setExpenseMessage("");
+    try {
+      const supabase = createSupabaseClient() as any;
+      const { error } = await supabase.from("agency_expenses").delete().eq("id", exp.id);
+      if (error) throw error;
+      if (editingExpenseId === exp.id) cancelEditExpense();
+      setExpenseMessage("Expense deleted successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setExpenseMessage(getErrorMessage(err));
+    } finally {
+      setDeletingExpenseId(null);
     }
   }
 
@@ -3375,8 +3417,8 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
               </section>
 
               <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Add Agency Expense</h3><form onSubmit={saveExpense} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><input required value={expenseForm.title} onChange={e=>setExpenseForm(p=>({...p,title:e.target.value}))} placeholder="Expense title" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm">{["Software","Marketing","Salary","Freelancer","Internet","Travel","Equipment","Other"].map(v=><option key={v}>{v}</option>)}</select><input required type="number" min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm(p=>({...p,amount:e.target.value}))} placeholder="Amount" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.currency} onChange={e=>setExpenseForm(p=>({...p,currency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option>INR</option><option>USD</option></select><input required type="date" value={expenseForm.expense_date} onChange={e=>setExpenseForm(p=>({...p,expense_date:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><input value={expenseForm.vendor} onChange={e=>setExpenseForm(p=>({...p,vendor:e.target.value}))} placeholder="Vendor (optional)" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><label className="flex items-center gap-2 text-sm text-[#70545D]"><input type="checkbox" checked={expenseForm.is_recurring} onChange={e=>setExpenseForm(p=>({...p,is_recurring:e.target.checked}))}/> Recurring expense</label>{expenseForm.is_recurring&&<select value={expenseForm.recurring_frequency} onChange={e=>setExpenseForm(p=>({...p,recurring_frequency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="weekly">Weekly</option></select>}<textarea value={expenseForm.notes} onChange={e=>setExpenseForm(p=>({...p,notes:e.target.value}))} placeholder="Notes" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm sm:col-span-2"/><button disabled={savingExpense} className="rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{savingExpense?"Saving...":"Save Expense"}</button></form>{expenseMessage&&<p className="mt-3 text-xs text-[#702F40]">{expenseMessage}</p>}</div>
-                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Recent Expenses</h3><div className="mt-4 space-y-3">{expenses.slice(0,8).map(exp=><div key={exp.id} className="flex items-center justify-between gap-3 border-b border-[#EAE1E3] pb-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{exp.title}</p><p className="text-xs text-[#98747D]">{formatDate(exp.expense_date)} · {exp.category}{exp.is_recurring?" · Recurring":""}</p></div><p className="shrink-0 text-sm font-semibold">{money(Number(exp.amount),exp.currency)}</p></div>)}{expenses.length===0&&<p className="text-sm text-[#98747D]">No expenses recorded yet.</p>}</div></div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">{editingExpenseId ? "Edit Agency Expense" : "Add Agency Expense"}</h3><form onSubmit={saveExpense} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><input required value={expenseForm.title} onChange={e=>setExpenseForm(p=>({...p,title:e.target.value}))} placeholder="Expense title" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.category} onChange={e=>setExpenseForm(p=>({...p,category:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm">{["Software","Marketing","Salary","Freelancer","Internet","Travel","Equipment","Other"].map(v=><option key={v}>{v}</option>)}</select><input required type="number" min="0.01" step="0.01" value={expenseForm.amount} onChange={e=>setExpenseForm(p=>({...p,amount:e.target.value}))} placeholder="Amount" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><select value={expenseForm.currency} onChange={e=>setExpenseForm(p=>({...p,currency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option>INR</option><option>USD</option></select><input required type="date" value={expenseForm.expense_date} onChange={e=>setExpenseForm(p=>({...p,expense_date:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><input value={expenseForm.vendor} onChange={e=>setExpenseForm(p=>({...p,vendor:e.target.value}))} placeholder="Vendor (optional)" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"/><label className="flex items-center gap-2 text-sm text-[#70545D]"><input type="checkbox" checked={expenseForm.is_recurring} onChange={e=>setExpenseForm(p=>({...p,is_recurring:e.target.checked}))}/> Recurring expense</label>{expenseForm.is_recurring&&<select value={expenseForm.recurring_frequency} onChange={e=>setExpenseForm(p=>({...p,recurring_frequency:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm"><option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="weekly">Weekly</option></select>}<textarea value={expenseForm.notes} onChange={e=>setExpenseForm(p=>({...p,notes:e.target.value}))} placeholder="Notes" className="rounded-xl border border-[#D9CDD1] bg-white px-3 py-3 text-sm sm:col-span-2"/><button disabled={savingExpense} className="rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{savingExpense?(editingExpenseId?"Updating...":"Saving..."):(editingExpenseId?"Update Expense":"Save Expense")}</button>{editingExpenseId&&<button type="button" onClick={cancelEditExpense} className="rounded-xl border border-[#D9CDD1] px-4 py-3 text-sm font-semibold text-[#70545D] sm:col-span-2">Cancel Edit</button>}</form>{expenseMessage&&<p className="mt-3 text-xs text-[#702F40]">{expenseMessage}</p>}</div>
+                <div className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 shadow-sm sm:p-7"><h3 className="font-display text-2xl font-semibold">Recent Expenses</h3><div className="mt-4 space-y-3">{expenses.slice(0,8).map(exp=><div key={exp.id} className="flex items-center justify-between gap-3 border-b border-[#EAE1E3] pb-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{exp.title}</p><p className="text-xs text-[#98747D]">{formatDate(exp.expense_date)} · {exp.category}{exp.is_recurring?" · Recurring":""}</p></div><div className="flex shrink-0 items-center gap-3"><p className="text-sm font-semibold">{money(Number(exp.amount),exp.currency)}</p><button type="button" onClick={()=>startEditExpense(exp)} aria-label={`Edit ${exp.title}`} title="Edit expense" className="rounded-lg p-2 text-[#702F40] hover:bg-[#F1E9EB]"><Pencil size={15}/></button><button type="button" onClick={()=>deleteExpense(exp)} disabled={deletingExpenseId===exp.id} aria-label={`Delete ${exp.title}`} title="Delete expense" className="rounded-lg p-2 text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={15}/></button></div></div>)}{expenses.length===0&&<p className="text-sm text-[#98747D]">No expenses recorded yet.</p>}</div></div>
               </section>
             </div>
           )}

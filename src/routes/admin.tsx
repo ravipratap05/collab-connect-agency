@@ -513,7 +513,20 @@ const [invoiceForm, setInvoiceForm] = useState({
       const {data:rows,error:rowError}=await db.from("outreach_import_rows").select("contact_id,import_id").eq("import_id",imp.id).eq("row_status","eligible");
       if(rowError) throw rowError;
       const unique=Array.from(new Map((rows||[]).filter((x:any)=>x.contact_id).map((x:any)=>[x.contact_id,x])).values()) as any[];
-      if(unique.length) {const {error:e}=await db.from("outreach_campaign_recipients").insert(unique.map((x:any)=>({campaign_id:campaign.id,contact_id:x.contact_id,import_id:x.import_id,status:"pending",personalized_message:tpl.message})));if(e) throw e;}
+      if(unique.length) {
+        const contactIds=unique.map((x:any)=>x.contact_id);
+        const {data:contacts,error:contactError}=await db.from("outreach_contacts").select("id,name").in("id",contactIds);
+        if(contactError) throw contactError;
+        const contactMap=new Map((contacts||[]).map((contact:any)=>[contact.id,contact]));
+        const recipientPayload=unique.map((x:any)=>{
+          const contact=contactMap.get(x.contact_id);
+          if(!contact) throw new Error("A contact linked to this import could not be found.");
+          const personalizedMessage=String(tpl.message||"").replace(/\{\{\s*name\s*\}\}/gi,String(contact.name||"there"));
+          return {campaign_id:campaign.id,contact_id:x.contact_id,import_id:x.import_id,status:"pending",personalized_message:personalizedMessage};
+        });
+        const {error:e}=await db.from("outreach_campaign_recipients").insert(recipientPayload);
+        if(e) throw e;
+      }
       const {error:e}=await db.from("outreach_campaigns").update({total_recipients:unique.length,eligible_count:unique.length,remaining_count:unique.length}).eq("id",campaign.id);if(e) throw e;
       setOutreachCampaignForm({name:"",template_id:"",import_id:"",daily_limit:"100"});setOutreachMessage(`Draft created with ${unique.length} eligible contacts. Approve only after checking consent and Meta template status.`);await loadOutreachData();
     } catch(e) {setOutreachMessage(getErrorMessage(e));} finally {setOutreachBusy(false);}
@@ -2145,7 +2158,41 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
               </div>}
               {outreachTab === "Campaigns" && <div className="space-y-5">
                 <form onSubmit={createOutreachCampaign} className="grid gap-3 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 md:grid-cols-2"><h3 className="font-display text-xl font-semibold md:col-span-2">Create campaign draft</h3><input required value={outreachCampaignForm.name} onChange={e=>setOutreachCampaignForm(p=>({...p,name:e.target.value}))} placeholder="Campaign name" className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><select required value={outreachCampaignForm.import_id} onChange={e=>setOutreachCampaignForm(p=>({...p,import_id:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"><option value="">Select contact import</option>{outreachImports.map(i=><option key={i.id} value={i.id}>{i.source_name||i.file_name||i.id} · {i.eligible_count||0} eligible</option>)}</select><select required value={outreachCampaignForm.template_id} onChange={e=>setOutreachCampaignForm(p=>({...p,template_id:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"><option value="">Select message template</option>{outreachTemplates.filter(t=>t.is_active).map(t=><option key={t.id} value={t.id}>{t.name} · {t.meta_status||"status unknown"}</option>)}</select><input type="number" min="1" value={outreachCampaignForm.daily_limit} onChange={e=>setOutreachCampaignForm(p=>({...p,daily_limit:e.target.value}))} placeholder="Daily limit" className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><button disabled={outreachBusy} className="rounded-xl bg-[#552632] p-3 text-sm font-semibold text-white md:col-span-2">Create draft & build recipient list</button></form>
-                <section className="space-y-2 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Campaign workspace</h3>{outreachCampaigns.map(c=><div key={c.id} className="rounded-xl border border-[#EAE1E3] bg-white p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{c.name}</p><p className="mt-1 text-xs text-[#98747D]">{c.total_recipients||0} total · {c.sent_count||0} sent · {c.delivered_count||0} delivered · {c.failed_count||0} failed · {c.remaining_count||0} remaining</p><p className="mt-1 text-xs text-[#98747D]">Status: {c.status} · Approval: {c.approval_status}</p></div><div className="flex flex-wrap gap-2">{c.approval_status!=="approved"&&<button onClick={()=>void updateOutreachCampaign(c.id,{approval_status:"approved",approved_at:new Date().toISOString()})} className="rounded-lg bg-[#F0E1E3] px-3 py-2 text-xs font-semibold text-[#552632]">Approve</button>}{c.status==="running"&&<button onClick={()=>void updateOutreachCampaign(c.id,{status:"paused",paused_at:new Date().toISOString()})} className="rounded-lg border px-3 py-2 text-xs">Pause</button>}{c.status==="paused"&&<button onClick={()=>void updateOutreachCampaign(c.id,{status:"draft"})} className="rounded-lg border px-3 py-2 text-xs">Resume draft</button>}<button onClick={()=>void updateOutreachCampaign(c.id,{status:"stopped",stop_reason:"Stopped by admin"})} className="rounded-lg border border-[#E5CDD2] px-3 py-2 text-xs text-[#702F40]">Stop</button></div></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F0E5E7]"><div className="h-full bg-[#80505D]" style={{width:`${Math.min(100,Number(c.total_recipients)?(Number(c.processed_count||0)/Number(c.total_recipients))*100:0)}%`}}/></div><p className="mt-1 text-[11px] text-[#98747D]">{c.processed_count||0} processed / {c.total_recipients||0}</p></div>)}{!outreachCampaigns.length&&<p className="text-sm text-[#98747D]">No campaigns created.</p>}</section>
+                <section className="space-y-3 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5">
+                  <h3 className="font-display text-xl font-semibold">Campaign workspace</h3>
+                  {outreachCampaigns.map(c=>{
+                    const campaignRecipients=outreachRecipients.filter(r=>r.campaign_id===c.id);
+                    return <div key={c.id} className="rounded-xl border border-[#EAE1E3] bg-white p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold">{c.name}</p>
+                          <p className="mt-1 text-xs text-[#98747D]">{c.total_recipients||0} total · {c.sent_count||0} sent · {c.delivered_count||0} delivered · {c.failed_count||0} failed · {c.remaining_count||0} remaining</p>
+                          <p className="mt-1 text-xs text-[#98747D]">Status: {c.status} · Approval: {c.approval_status}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {c.approval_status!=="approved"&&<button onClick={()=>void updateOutreachCampaign(c.id,{approval_status:"approved",approved_at:new Date().toISOString()})} className="rounded-lg bg-[#F0E1E3] px-3 py-2 text-xs font-semibold text-[#552632]">Approve</button>}
+                          {c.status==="running"&&<button onClick={()=>void updateOutreachCampaign(c.id,{status:"paused",paused_at:new Date().toISOString()})} className="rounded-lg border px-3 py-2 text-xs">Pause</button>}
+                          {c.status==="paused"&&<button onClick={()=>void updateOutreachCampaign(c.id,{status:"draft"})} className="rounded-lg border px-3 py-2 text-xs">Resume draft</button>}
+                          <button onClick={()=>void updateOutreachCampaign(c.id,{status:"stopped",stop_reason:"Stopped by admin"})} className="rounded-lg border border-[#E5CDD2] px-3 py-2 text-xs text-[#702F40]">Stop</button>
+                        </div>
+                      </div>
+                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F0E5E7]"><div className="h-full bg-[#80505D]" style={{width:`${Math.min(100,Number(c.total_recipients)?(Number(c.processed_count||0)/Number(c.total_recipients))*100:0)}%`}}/></div>
+                      <p className="mt-1 text-[11px] text-[#98747D]">{c.processed_count||0} processed / {c.total_recipients||0}</p>
+                      <div className="mt-3 space-y-2">
+                        <p className="text-xs font-semibold text-[#552632]">Recipient message preview</p>
+                        {campaignRecipients.map(r=>{
+                          const contact=outreachContacts.find(x=>x.id===r.contact_id);
+                          return <div key={r.id} className="rounded-lg border border-[#EAE1E3] bg-[#FBF9F9] p-3">
+                            <p className="text-xs font-semibold">{contact?.name||"Contact"} · {contact?.phone_normalized||""}</p>
+                            <p className="mt-2 whitespace-pre-wrap text-xs text-[#70545D]">{r.personalized_message||"No personalized message saved."}</p>
+                          </div>;
+                        })}
+                        {!campaignRecipients.length&&<p className="text-xs text-[#98747D]">No recipients in this campaign yet.</p>}
+                      </div>
+                    </div>;
+                  })}
+                  {!outreachCampaigns.length&&<p className="text-sm text-[#98747D]">No campaigns created.</p>}
+                </section>
                 <p className="rounded-xl bg-[#F3ECEE] p-3 text-xs text-[#702F40]">Sending is intentionally not triggered from this screen. A secured WhatsApp Cloud API queue/worker and Meta-approved template validation must be deployed before any campaign can send. Approval here records admin approval only.</p>
               </div>}
               {outreachTab === "Campaign History" && <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Campaign history</h3><div className="mt-3 space-y-3">{outreachCampaigns.map(c=>{const rec=outreachRecipients.filter(r=>r.campaign_id===c.id);return <div key={c.id} className="rounded-xl border border-[#EAE1E3] bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{c.name}</p><span className="text-xs text-[#98747D]">{c.status}</span></div><p className="mt-1 text-xs text-[#70545D]">Total {c.total_recipients||0} · Attempted {c.processed_count||0} · Sent {c.sent_count||0} · Delivered {c.delivered_count||0} · Failed {c.failed_count||0} · Remaining {c.remaining_count||0}</p><div className="mt-2 flex flex-wrap gap-2 text-xs">{["pending","sent","delivered","read","failed","skipped"].map(status=><span key={status} className="rounded-full bg-[#F3ECEE] px-2 py-1">{status}: {rec.filter(r=>r.status===status).length}</span>)}</div></div>})}{!outreachCampaigns.length&&<p className="text-sm text-[#98747D]">No campaign history.</p>}</div><p className="mt-4 text-xs text-[#98747D]">No cost calculations are included in Campaign History.</p></section>}

@@ -12,6 +12,7 @@ import {
     Pencil, Trash2, ExternalLink, KeyRound, ShieldAlert,
   Mail, Download, Eye, Receipt, Send,
   Wallet, TrendingUp, CalendarClock, History,
+  Megaphone, Upload, MessageSquareText, Settings as SettingsIcon,
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
@@ -303,6 +304,25 @@ function getErrorMessage(err: unknown) {
   return String(err || "Unknown error.");
 }
 
+
+function parseOutreachCsv(text: string): Record<string, string>[] {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim());
+  if (lines.length < 2) return [];
+  const parse = (line: string) => {
+    const out: string[] = []; let value = ""; let quoted = false;
+    for (let i=0;i<line.length;i++) {
+      const c=line[i];
+      if (c === '"' && line[i+1] === '"' && quoted) { value+='"'; i++; }
+      else if (c === '"') quoted=!quoted;
+      else if (c === ',' && !quoted) { out.push(value.trim()); value=""; }
+      else value+=c;
+    }
+    out.push(value.trim()); return out;
+  };
+  const headers=parse(lines[0]).map((x)=>x.trim());
+  return lines.slice(1).map((line)=>Object.fromEntries(headers.map((h,i)=>[h,parse(line)[i] || ""])));
+}
+
 function AdminDashboard() {
   const navigate = useNavigate();
   const refreshingRef = useRef(false);
@@ -381,6 +401,22 @@ const [invoiceForm, setInvoiceForm] = useState({
   const [activeFilter, setActiveFilter] = useState("All");
   const [activeSection, setActiveSection] = useState("Overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [outreachOpen, setOutreachOpen] = useState(false);
+  const [outreachTab, setOutreachTab] = useState("Overview");
+  const [outreachImports, setOutreachImports] = useState<any[]>([]);
+  const [outreachTemplates, setOutreachTemplates] = useState<any[]>([]);
+  const [outreachCampaigns, setOutreachCampaigns] = useState<any[]>([]);
+  const [outreachContacts, setOutreachContacts] = useState<any[]>([]);
+  const [outreachRecipients, setOutreachRecipients] = useState<any[]>([]);
+  const [outreachSettings, setOutreachSettings] = useState<any>({daily_limit:100,pause_on_warning:true,retry_failed_messages:false,max_retry_attempts:2});
+  const [outreachMessage, setOutreachMessage] = useState("");
+  const [outreachBusy, setOutreachBusy] = useState(false);
+  const [outreachRows, setOutreachRows] = useState<Record<string,string>[]>([]);
+  const [outreachSourceName, setOutreachSourceName] = useState("");
+  const [outreachGoogleUrl, setOutreachGoogleUrl] = useState("");
+  const [outreachConsent, setOutreachConsent] = useState(false);
+  const [outreachTemplateForm, setOutreachTemplateForm] = useState({id:"",name:"",message:"",language:"en",category:"UTILITY",meta_template_name:""});
+  const [outreachCampaignForm, setOutreachCampaignForm] = useState({name:"",template_id:"",import_id:"",daily_limit:"100"});
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -415,6 +451,82 @@ const [invoiceForm, setInvoiceForm] = useState({
   const [contentMessage, setContentMessage] = useState("");
   const [contentFilterClient, setContentFilterClient] = useState("All");
   const [deleteContentId, setDeleteContentId] = useState<string | null>(null);
+
+
+  async function loadOutreachData() {
+    const db=createSupabaseClient() as any;
+    const [a,b,c,d,e,f]=await Promise.all([
+      db.from("outreach_imports").select("*").order("created_at",{ascending:false}),
+      db.from("outreach_templates").select("*").order("created_at",{ascending:false}),
+      db.from("outreach_campaigns").select("*").order("created_at",{ascending:false}),
+      db.from("outreach_contacts").select("*").order("created_at",{ascending:false}),
+      db.from("outreach_campaign_recipients").select("*").order("created_at",{ascending:false}).limit(2000),
+      db.from("outreach_settings").select("*").eq("id",1).maybeSingle()
+    ]);
+    const err=a.error||b.error||c.error||d.error||e.error||f.error; if(err) throw err;
+    setOutreachImports(a.data||[]); setOutreachTemplates(b.data||[]); setOutreachCampaigns(c.data||[]);
+    setOutreachContacts(d.data||[]); setOutreachRecipients(e.data||[]); if(f.data) setOutreachSettings(f.data);
+  }
+  useEffect(()=>{ if(activeSection==="Outreach Manager") loadOutreachData().catch(e=>setOutreachMessage(getErrorMessage(e))); },[activeSection]);
+
+  async function importOutreach(rows: Record<string,string>[], sourceType="csv", sourceName="CSV import") {
+    if(!rows.length) {setOutreachMessage("No rows to import.");return;}
+    if(!outreachConsent) {setOutreachMessage("Confirm that every contact has explicitly opted in to WhatsApp messages.");return;}
+    setOutreachBusy(true);setOutreachMessage("");
+    try {
+      const db=createSupabaseClient() as any;
+      const {data,error}=await db.functions.invoke("outreach-import-contacts",{body:{sourceType,sourceName,rows,consentConfirmed:true}});
+      if(error) throw error; if(data?.success===false) throw new Error(data.error||"Import failed");
+      setOutreachMessage("Import processed. Refreshing database records."); setOutreachRows([]);setOutreachConsent(false);await loadOutreachData();
+    } catch(e) {setOutreachMessage(getErrorMessage(e));} finally {setOutreachBusy(false);}
+  }
+  async function loadGoogleOutreachSheet() {
+    setOutreachBusy(true);setOutreachMessage("");
+    try {
+      const id=outreachGoogleUrl.match(/\/spreadsheets\/d\/([\w-]+)/)?.[1]; if(!id) throw new Error("Enter a valid Google Sheets URL.");
+      const gid=outreachGoogleUrl.match(/[?&]gid=(\d+)/)?.[1]||"0";
+      const res=await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`);
+      if(!res.ok) throw new Error("Sheet must be shared as Anyone with the link — Viewer, or published as CSV.");
+      const rows=parseOutreachCsv(await res.text()); if(!rows.length) throw new Error("No rows found.");
+      setOutreachRows(rows);setOutreachSourceName(`Google Sheet ${id}`);setOutreachMessage(`${rows.length} rows loaded. Preview and confirm consent.`);
+    } catch(e) {setOutreachMessage(getErrorMessage(e));} finally {setOutreachBusy(false);}
+  }
+  async function saveOutreachTemplate(event: FormEvent) {
+    event.preventDefault();setOutreachBusy(true);
+    try {
+      const db=createSupabaseClient() as any;
+      const payload={name:outreachTemplateForm.name.trim(),message:outreachTemplateForm.message.trim(),language:outreachTemplateForm.language,category:outreachTemplateForm.category,meta_template_name:outreachTemplateForm.meta_template_name||null,is_active:true};
+      if(!payload.name||!payload.message) throw new Error("Template name and message are required.");
+      const result=outreachTemplateForm.id?await db.from("outreach_templates").update(payload).eq("id",outreachTemplateForm.id):await db.from("outreach_templates").insert(payload);
+      if(result.error) throw result.error;
+      setOutreachTemplateForm({id:"",name:"",message:"",language:"en",category:"UTILITY",meta_template_name:""});setOutreachMessage("Template saved.");await loadOutreachData();
+    } catch(e) {setOutreachMessage(getErrorMessage(e));} finally {setOutreachBusy(false);}
+  }
+  async function createOutreachCampaign(event: FormEvent) {
+    event.preventDefault();setOutreachBusy(true);
+    try {
+      const db=createSupabaseClient() as any;
+      const imp=outreachImports.find(x=>x.id===outreachCampaignForm.import_id),tpl=outreachTemplates.find(x=>x.id===outreachCampaignForm.template_id);
+      if(!imp||!tpl) throw new Error("Select an import and template.");
+      const {data:campaign,error}=await db.from("outreach_campaigns").insert({name:outreachCampaignForm.name,template_id:tpl.id,selected_import_ids:[imp.id],message_snapshot:tpl.message,template_snapshot:tpl,daily_limit:Number(outreachCampaignForm.daily_limit)||100,approval_status:"pending",status:"draft",sheet_locked:false}).select().single();
+      if(error) throw error;
+      const {data:rows,error:rowError}=await db.from("outreach_import_rows").select("contact_id,import_id").eq("import_id",imp.id).eq("row_status","eligible");
+      if(rowError) throw rowError;
+      const unique=Array.from(new Map((rows||[]).filter((x:any)=>x.contact_id).map((x:any)=>[x.contact_id,x])).values()) as any[];
+      if(unique.length) {const {error:e}=await db.from("outreach_campaign_recipients").insert(unique.map((x:any)=>({campaign_id:campaign.id,contact_id:x.contact_id,import_id:x.import_id,status:"pending",personalized_message:tpl.message})));if(e) throw e;}
+      const {error:e}=await db.from("outreach_campaigns").update({total_recipients:unique.length,eligible_count:unique.length,remaining_count:unique.length}).eq("id",campaign.id);if(e) throw e;
+      setOutreachCampaignForm({name:"",template_id:"",import_id:"",daily_limit:"100"});setOutreachMessage(`Draft created with ${unique.length} eligible contacts. Approve only after checking consent and Meta template status.`);await loadOutreachData();
+    } catch(e) {setOutreachMessage(getErrorMessage(e));} finally {setOutreachBusy(false);}
+  }
+  async function updateOutreachCampaign(id:string,updates:Record<string,unknown>) {
+    const db=createSupabaseClient() as any;const {error}=await db.from("outreach_campaigns").update(updates).eq("id",id);
+    if(error) setOutreachMessage(getErrorMessage(error)); else {setOutreachMessage("Campaign updated.");await loadOutreachData();}
+  }
+  async function saveOutreachSettings(event: FormEvent) {
+    event.preventDefault();setOutreachBusy(true);
+    try {const db=createSupabaseClient() as any;const {error}=await db.from("outreach_settings").upsert({id:1,daily_limit:Number(outreachSettings.daily_limit)||100,pause_on_warning:!!outreachSettings.pause_on_warning,retry_failed_messages:!!outreachSettings.retry_failed_messages,max_retry_attempts:Number(outreachSettings.max_retry_attempts)||2});if(error)throw error;setOutreachMessage("Settings saved.");await loadOutreachData();}
+    catch(e){setOutreachMessage(getErrorMessage(e));}finally{setOutreachBusy(false);}
+  }
 
   const availablePackages = packages.filter((item) => {
     const market = String(item.market || "").trim().toLowerCase();
@@ -1830,7 +1942,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
   );
 
   const sectionTitle =
-    activeSection === "Overview" ? "Dashboard Overview" : activeSection;
+    activeSection === "Overview" ? "Dashboard Overview" : activeSection === "Outreach Manager" ? `Outreach Manager / ${outreachTab}` : activeSection;
 
 
 
@@ -1872,6 +1984,14 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
                   </button>
                 );
               })}
+              <div className="pt-2">
+                <button onClick={() => { setOutreachOpen(v => !v); setActiveSection("Outreach Manager"); setOutreachTab("Overview"); }} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm ${activeSection === "Outreach Manager" ? "bg-[#552632] text-white" : "text-[#70545D] hover:bg-[#F0E5E7]"}`}>
+                  <Megaphone size={18}/><span className="flex-1">Outreach Manager</span><ChevronDown size={15}/>
+                </button>
+                {outreachOpen && <div className="ml-4 mt-1 space-y-1 border-l border-[#D9CDD1] pl-3">
+                  {["Overview","Import Contacts","Message Templates","Campaigns","Campaign History","Settings"].map(tab=><button key={tab} onClick={()=>{setActiveSection("Outreach Manager");setOutreachTab(tab);setSidebarOpen(false);}} className={`block w-full rounded-lg px-3 py-2 text-left text-xs ${outreachTab===tab&&activeSection==="Outreach Manager"?"bg-[#F0E1E3] font-semibold text-[#552632]":"text-[#805E68] hover:bg-[#F7F0F1]"}`}>{tab}</button>)}
+                </div>}
+              </div>
             </nav>
           </div>
 
@@ -1986,6 +2106,52 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
               </div>
             </div>
           </header>
+
+          {activeSection === "Outreach Manager" && (
+            <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-7 lg:p-10">
+              <section className="flex flex-wrap items-end justify-between gap-3">
+                <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#963E50]">CollabConnect outreach workspace</p><h2 className="mt-1 font-display text-3xl font-semibold">{outreachTab}</h2><p className="mt-1 text-sm text-[#70545D]">Consent-first WhatsApp outreach management.</p></div>
+                <button onClick={()=>loadOutreachData().catch(e=>setOutreachMessage(getErrorMessage(e)))} className="rounded-xl border border-[#D9CDD1] bg-white px-4 py-2 text-sm font-semibold text-[#552632]">Refresh</button>
+              </section>
+              {outreachMessage && <div className="rounded-xl border border-[#E5CDD2] bg-[#F8ECEE] p-3 text-sm text-[#702F40]">{outreachMessage}</div>}
+              {outreachTab === "Overview" && <>
+                <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <MiniStat title="Unique contacts" value={String(outreachContacts.length)} icon={<Users size={18}/>} />
+                  <MiniStat title="Imports" value={String(outreachImports.length)} icon={<Upload size={18}/>} />
+                  <MiniStat title="Campaigns" value={String(outreachCampaigns.length)} icon={<Megaphone size={18}/>} />
+                  <MiniStat title="Templates" value={String(outreachTemplates.length)} icon={<MessageSquareText size={18}/>} />
+                  <MiniStat title="Sent" value={String(outreachRecipients.filter(r=>["sent","delivered","read"].includes(r.status)).length)} icon={<Send size={18}/>} />
+                  <MiniStat title="Delivered" value={String(outreachRecipients.filter(r=>["delivered","read"].includes(r.status)).length)} icon={<CheckCircle2 size={18}/>} />
+                  <MiniStat title="Failed" value={String(outreachRecipients.filter(r=>r.status==="failed").length)} icon={<AlertCircle size={18}/>} />
+                  <MiniStat title="Pending" value={String(outreachRecipients.filter(r=>["pending","queued","processing"].includes(r.status)).length)} icon={<Activity size={18}/>} />
+                </section>
+                <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Recent campaigns</h3><div className="mt-3 space-y-2">{outreachCampaigns.slice(0,8).map(c=><div key={c.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-white p-3"><div><p className="text-sm font-semibold">{c.name}</p><p className="text-xs text-[#98747D]">{c.total_recipients||0} recipients · {c.created_at?new Date(c.created_at).toLocaleDateString("en-IN"):""}</p></div><span className="text-xs font-semibold text-[#702F40]">{c.status}</span></div>)}{!outreachCampaigns.length&&<p className="text-sm text-[#98747D]">No campaigns yet.</p>}</div></section>
+              </>}
+              {outreachTab === "Import Contacts" && <div className="grid gap-5 xl:grid-cols-2">
+                <section className="space-y-4 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5">
+                  <div><h3 className="font-display text-xl font-semibold">CSV / Google Sheets import</h3><p className="mt-1 text-xs text-[#98747D]">Use headers such as Name and Phone. Additional columns are retained in the source rows.</p></div>
+                  <input type="file" accept=".csv,text/csv" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setOutreachSourceName(file.name);const rows=parseOutreachCsv(await file.text());setOutreachRows(rows);setOutreachMessage(rows.length?`${rows.length} rows loaded for preview.`:"No data rows found.");}} className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/>
+                  <div><label className="text-xs font-semibold text-[#552632]">Google Sheets URL</label><input value={outreachGoogleUrl} onChange={e=>setOutreachGoogleUrl(e.target.value)} placeholder="Paste Google Sheets URL" className="mt-2 w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><button disabled={outreachBusy||!outreachGoogleUrl} onClick={()=>void loadGoogleOutreachSheet()} className="mt-2 rounded-xl bg-[#552632] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Load Sheet</button></div>
+                  <label className="flex items-start gap-2 rounded-xl bg-[#F3ECEE] p-3 text-xs text-[#552632]"><input type="checkbox" checked={outreachConsent} onChange={e=>setOutreachConsent(e.target.checked)} className="mt-0.5"/><span>I confirm every contact in this import has explicitly opted in to receive WhatsApp messages. I will honor all opt-outs.</span></label>
+                  <button disabled={outreachBusy||!outreachRows.length||!outreachConsent} onClick={()=>void importOutreach(outreachRows,outreachSourceName.startsWith("Google Sheet")?"google_sheets":"csv",outreachSourceName)} className="w-full rounded-xl bg-[#552632] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{outreachBusy?"Importing...":`Import ${outreachRows.length} rows`}</button>
+                  <p className="text-[11px] text-[#98747D]">Google Sheets must be shared as Anyone with the link — Viewer. Excel .xlsx/.xls parsing and private Google Sheets OAuth are not enabled in this version; export Excel as CSV first.</p>
+                </section>
+                <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Preview</h3><p className="mt-1 text-xs text-[#98747D]">{outreachSourceName||"No source selected"} · {outreachRows.length} rows</p><div className="mt-3 max-h-[350px] overflow-auto rounded-xl border border-[#EAE1E3] bg-white"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-[#F3ECEE]"><tr>{Object.keys(outreachRows[0]||{}).slice(0,5).map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{outreachRows.slice(0,25).map((r,i)=><tr key={i} className="border-t border-[#F0E8EA]">{Object.values(r).slice(0,5).map((v,j)=><td key={j} className="max-w-[130px] truncate p-2">{v}</td>)}</tr>)}</tbody></table>{!outreachRows.length&&<p className="p-5 text-sm text-[#98747D]">Select a source to preview.</p>}</div></section>
+                <section className="xl:col-span-2 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Import history</h3><div className="mt-3 space-y-2">{outreachImports.map(i=><div key={i.id} className="flex flex-wrap justify-between gap-2 rounded-xl bg-white p-3 text-sm"><span className="font-medium">{i.source_name||i.file_name||i.source_type}</span><span className="text-xs text-[#98747D]">{i.total_rows||0} rows · {i.eligible_count||0} eligible · {i.invalid_count||0} invalid · {i.duplicate_count||0} duplicates</span></div>)}{!outreachImports.length&&<p className="text-sm text-[#98747D]">No imports yet.</p>}</div></section>
+              </div>}
+              {outreachTab === "Message Templates" && <div className="grid gap-5 xl:grid-cols-2">
+                <form onSubmit={saveOutreachTemplate} className="space-y-3 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">{outreachTemplateForm.id?"Edit template":"Create template"}</h3><input required value={outreachTemplateForm.name} onChange={e=>setOutreachTemplateForm(p=>({...p,name:e.target.value}))} placeholder="Template name" className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><div className="grid grid-cols-2 gap-2"><select value={outreachTemplateForm.category} onChange={e=>setOutreachTemplateForm(p=>({...p,category:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"><option>UTILITY</option><option>MARKETING</option><option>AUTHENTICATION</option></select><input value={outreachTemplateForm.language} onChange={e=>setOutreachTemplateForm(p=>({...p,language:e.target.value}))} placeholder="Language" className="min-w-0 rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/></div><input value={outreachTemplateForm.meta_template_name} onChange={e=>setOutreachTemplateForm(p=>({...p,meta_template_name:e.target.value}))} placeholder="Meta template name" className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><textarea required rows={6} value={outreachTemplateForm.message} onChange={e=>setOutreachTemplateForm(p=>({...p,message:e.target.value}))} placeholder="Hi {{name}}, ..." className="w-full rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><p className="text-xs text-[#98747D]">Personalization token: {"{{name}}"} only. Preview: {outreachTemplateForm.message.replace(/{{\s*name\s*}}/g,"Ravi")}</p><button disabled={outreachBusy} className="w-full rounded-xl bg-[#552632] p-3 text-sm font-semibold text-white">Save template</button></form>
+                <section className="space-y-2 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Saved templates</h3>{outreachTemplates.map(t=><div key={t.id} className="rounded-xl border border-[#EAE1E3] bg-white p-3"><div className="flex flex-wrap justify-between gap-2"><div><p className="text-sm font-semibold">{t.name}</p><p className="text-xs text-[#98747D]">{t.category} · Meta: {t.meta_status||"not synced"}</p></div><div className="flex gap-3 text-xs font-semibold"><button onClick={()=>setOutreachTemplateForm({id:t.id,name:t.name,message:t.message,language:t.language||"en",category:t.category||"UTILITY",meta_template_name:t.meta_template_name||""})}>Edit</button><button onClick={async()=>{if(confirm("Delete this template?")){const db=createSupabaseClient() as any;const {error}=await db.from("outreach_templates").delete().eq("id",t.id);setOutreachMessage(error?getErrorMessage(error):"Template deleted.");await loadOutreachData();}}}>Delete</button></div></div><p className="mt-2 whitespace-pre-wrap text-xs text-[#70545D]">{t.message}</p></div>)}{!outreachTemplates.length&&<p className="text-sm text-[#98747D]">No templates saved yet.</p>}</section>
+              </div>}
+              {outreachTab === "Campaigns" && <div className="space-y-5">
+                <form onSubmit={createOutreachCampaign} className="grid gap-3 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5 md:grid-cols-2"><h3 className="font-display text-xl font-semibold md:col-span-2">Create campaign draft</h3><input required value={outreachCampaignForm.name} onChange={e=>setOutreachCampaignForm(p=>({...p,name:e.target.value}))} placeholder="Campaign name" className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><select required value={outreachCampaignForm.import_id} onChange={e=>setOutreachCampaignForm(p=>({...p,import_id:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"><option value="">Select contact import</option>{outreachImports.map(i=><option key={i.id} value={i.id}>{i.source_name||i.file_name||i.id} · {i.eligible_count||0} eligible</option>)}</select><select required value={outreachCampaignForm.template_id} onChange={e=>setOutreachCampaignForm(p=>({...p,template_id:e.target.value}))} className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"><option value="">Select message template</option>{outreachTemplates.filter(t=>t.is_active).map(t=><option key={t.id} value={t.id}>{t.name} · {t.meta_status||"status unknown"}</option>)}</select><input type="number" min="1" value={outreachCampaignForm.daily_limit} onChange={e=>setOutreachCampaignForm(p=>({...p,daily_limit:e.target.value}))} placeholder="Daily limit" className="rounded-xl border border-[#D9CDD1] bg-white p-3 text-sm"/><button disabled={outreachBusy} className="rounded-xl bg-[#552632] p-3 text-sm font-semibold text-white md:col-span-2">Create draft & build recipient list</button></form>
+                <section className="space-y-2 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Campaign workspace</h3>{outreachCampaigns.map(c=><div key={c.id} className="rounded-xl border border-[#EAE1E3] bg-white p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{c.name}</p><p className="mt-1 text-xs text-[#98747D]">{c.total_recipients||0} total · {c.sent_count||0} sent · {c.delivered_count||0} delivered · {c.failed_count||0} failed · {c.remaining_count||0} remaining</p><p className="mt-1 text-xs text-[#98747D]">Status: {c.status} · Approval: {c.approval_status}</p></div><div className="flex flex-wrap gap-2">{c.approval_status!=="approved"&&<button onClick={()=>void updateOutreachCampaign(c.id,{approval_status:"approved",approved_at:new Date().toISOString()})} className="rounded-lg bg-[#F0E1E3] px-3 py-2 text-xs font-semibold text-[#552632]">Approve</button>}{c.status==="running"&&<button onClick={()=>void updateOutreachCampaign(c.id,{status:"paused",paused_at:new Date().toISOString()})} className="rounded-lg border px-3 py-2 text-xs">Pause</button>}{c.status==="paused"&&<button onClick={()=>void updateOutreachCampaign(c.id,{status:"draft"})} className="rounded-lg border px-3 py-2 text-xs">Resume draft</button>}<button onClick={()=>void updateOutreachCampaign(c.id,{status:"stopped",stop_reason:"Stopped by admin"})} className="rounded-lg border border-[#E5CDD2] px-3 py-2 text-xs text-[#702F40]">Stop</button></div></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F0E5E7]"><div className="h-full bg-[#80505D]" style={{width:`${Math.min(100,Number(c.total_recipients)?(Number(c.processed_count||0)/Number(c.total_recipients))*100:0)}%`}}/></div><p className="mt-1 text-[11px] text-[#98747D]">{c.processed_count||0} processed / {c.total_recipients||0}</p></div>)}{!outreachCampaigns.length&&<p className="text-sm text-[#98747D]">No campaigns created.</p>}</section>
+                <p className="rounded-xl bg-[#F3ECEE] p-3 text-xs text-[#702F40]">Sending is intentionally not triggered from this screen. A secured WhatsApp Cloud API queue/worker and Meta-approved template validation must be deployed before any campaign can send. Approval here records admin approval only.</p>
+              </div>}
+              {outreachTab === "Campaign History" && <section className="rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Campaign history</h3><div className="mt-3 space-y-3">{outreachCampaigns.map(c=>{const rec=outreachRecipients.filter(r=>r.campaign_id===c.id);return <div key={c.id} className="rounded-xl border border-[#EAE1E3] bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{c.name}</p><span className="text-xs text-[#98747D]">{c.status}</span></div><p className="mt-1 text-xs text-[#70545D]">Total {c.total_recipients||0} · Attempted {c.processed_count||0} · Sent {c.sent_count||0} · Delivered {c.delivered_count||0} · Failed {c.failed_count||0} · Remaining {c.remaining_count||0}</p><div className="mt-2 flex flex-wrap gap-2 text-xs">{["pending","sent","delivered","read","failed","skipped"].map(status=><span key={status} className="rounded-full bg-[#F3ECEE] px-2 py-1">{status}: {rec.filter(r=>r.status===status).length}</span>)}</div></div>})}{!outreachCampaigns.length&&<p className="text-sm text-[#98747D]">No campaign history.</p>}</div><p className="mt-4 text-xs text-[#98747D]">No cost calculations are included in Campaign History.</p></section>}
+              {outreachTab === "Settings" && <form onSubmit={saveOutreachSettings} className="max-w-2xl space-y-4 rounded-2xl border border-[#E1D6D9] bg-[#FBF9F9] p-5"><h3 className="font-display text-xl font-semibold">Outreach controls</h3><label className="block text-sm">Daily message limit<input type="number" min="1" value={outreachSettings.daily_limit} onChange={e=>setOutreachSettings((p:any)=>({...p,daily_limit:e.target.value}))} className="mt-2 w-full rounded-xl border border-[#D9CDD1] bg-white p-3"/></label><label className="block text-sm">Maximum retry attempts<input type="number" min="0" max="5" value={outreachSettings.max_retry_attempts} onChange={e=>setOutreachSettings((p:any)=>({...p,max_retry_attempts:e.target.value}))} className="mt-2 w-full rounded-xl border border-[#D9CDD1] bg-white p-3"/></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!outreachSettings.pause_on_warning} onChange={e=>setOutreachSettings((p:any)=>({...p,pause_on_warning:e.target.checked}))}/>Pause on warning</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!outreachSettings.retry_failed_messages} onChange={e=>setOutreachSettings((p:any)=>({...p,retry_failed_messages:e.target.checked}))}/>Allow safe retries for failed messages</label><button disabled={outreachBusy} className="rounded-xl bg-[#552632] px-5 py-3 text-sm font-semibold text-white">Save settings</button><p className="text-xs text-[#98747D]">These settings are stored in Supabase. They take effect in the worker only after the sending/queue Edge Function is deployed.</p></form>}
+            </div>
+          )}
 
           {/* OVERVIEW PAGE */}
           {activeSection === "Overview" && (

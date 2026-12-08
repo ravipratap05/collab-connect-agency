@@ -66,7 +66,7 @@ const pricingCategories: PricingCategory[] = [
         features: [
           "12 Reels",
           "4 Static / Carousel Posts",
-          "15 Stories",
+          "8 Stories",
           "Content Planning",
           "Content Strategy",
           "Monthly Content Calendar",
@@ -88,7 +88,7 @@ const pricingCategories: PricingCategory[] = [
         features: [
           "16 Reels",
           "6 Static / Carousel Posts",
-          "20 Stories",
+          "12 Stories",
           "Complete Instagram Management",
           "Monthly Content Calendar",
           "Content Strategy",
@@ -115,7 +115,7 @@ const pricingCategories: PricingCategory[] = [
         features: [
           "20 Reels",
           "8 Static / Carousel Posts",
-          "25 Stories",
+          "15 Stories",
           "Complete Content & Growth Strategy",
           "Trend-Based Content Planning",
           "Seasonal Content Strategy",
@@ -143,7 +143,7 @@ const pricingCategories: PricingCategory[] = [
           "50+ Content Pieces / Month",
           "25 Reels",
           "8 Static / Carousel Posts",
-          "20-30 Stories",
+          "20 Stories",
           "Complete Instagram Management",
           "Advanced Content & Growth Strategy",
           "Content Pillars + Reel Concepts",

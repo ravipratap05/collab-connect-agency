@@ -1,3 +1,4 @@
+
 import { createFileRoute } from "@tanstack/react-router";
 import { Nav } from "@/components/site/Nav";
 import { Hero } from "@/components/site/Hero";
@@ -12,15 +13,11 @@ import { Contact } from "@/components/site/Contact";
 import { Footer } from "@/components/site/Footer";
 import { Whatsapp } from "@/components/site/Whatsapp";
 
-
 const title =
-  "CollabConnect | Digital Marketing & Social Media Agency India";
-
-
+  "CollabConnect | Digital Marketing & Social Media Agency";
 
 const description =
-  "CollabConnect is a digital marketing and social media agency in India helping startups, small businesses, coaches, restaurants and global brands grow through social media management, video editing, graphic design, UGC and influencer marketing, providing help to get paid and barter collaborations across the world and also in india.";
-
+  "CollabConnect is a digital marketing and social media agency helping startups, small businesses, coaches, restaurants and global brands grow through social media management, video editing, graphic design, UGC, influencer marketing and brand campaigns. Serving businesses in India and worldwide.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -28,39 +25,32 @@ export const Route = createFileRoute("/")({
       {
         title,
       },
-
       {
         name: "description",
         content: description,
       },
-
       {
         name: "keywords",
         content:
-          "CollabConnect, digital marketing agency India, social media marketing agency India, social media management agency, digital marketing for small businesses, social media management for startups, marketing agency for coaches, restaurant social media marketing, video editing agency India, graphic design agency India, UGC agency India, influencer marketing agency India, outsourced social media management, international digital marketing agency, influencer marketing agency, influencer marketing India, social media management, social media marketing, SMM, social media agency, brand collaboration, creator collaboration, UGC creators, Instagram influencers, paid collaboration, barter collaboration, brand deals, PR campaigns, social media campaigns, content strategy, Instagram management, creator growth, follower growth, reel growth, nano influencers, micro influencers",
+          "CollabConnect, digital marketing agency India, international digital marketing agency, social media marketing agency, social media management agency, digital marketing for small businesses, social media management for startups, marketing agency for coaches, restaurant social media marketing, video editing agency, graphic design agency, UGC agency India, influencer marketing agency, Instagram marketing, Facebook marketing, content strategy, brand management, brand campaigns, creator collaborations, paid collaborations, barter collaborations, PR campaigns, reel editing, social media content creation, outsourced social media management",
       },
-
       {
         name: "robots",
         content:
           "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
       },
-
       {
         name: "author",
         content: "CollabConnect",
       },
-
       {
         name: "language",
         content: "English",
       },
-
       {
         name: "geo.region",
         content: "IN",
       },
-
       {
         name: "theme-color",
         content: "#FDFBF6",
@@ -71,47 +61,38 @@ export const Route = createFileRoute("/")({
         property: "og:title",
         content: title,
       },
-
       {
         property: "og:description",
-        content:
-          "Connect brands with creators for influencer marketing, UGC content, paid collaborations, social media management and impactful brand campaigns.",
+        content: description,
       },
-
       {
         property: "og:type",
         content: "website",
       },
-
       {
         property: "og:url",
         content: "https://www.collabconnect.co.in/",
       },
-
       {
         property: "og:site_name",
         content: "CollabConnect",
       },
-
       {
         property: "og:image",
         content: "https://www.collabconnect.co.in/og-image.jpg",
       },
-
       {
         property: "og:image:width",
         content: "1200",
       },
-
       {
         property: "og:image:height",
         content: "630",
       },
-
       {
         property: "og:image:alt",
         content:
-          "CollabConnect - Influencer Marketing and Social Media Management Agency",
+          "CollabConnect - Digital Marketing and Social Media Agency",
       },
 
       // Twitter / X
@@ -119,28 +100,22 @@ export const Route = createFileRoute("/")({
         name: "twitter:card",
         content: "summary_large_image",
       },
-
       {
         name: "twitter:title",
         content: title,
       },
-
       {
         name: "twitter:description",
-        content:
-          "India's influencer marketing and social media management agency connecting brands with creators.",
+        content: description,
       },
-
       {
         name: "twitter:image",
         content: "https://www.collabconnect.co.in/og-image.jpg",
       },
-
       {
         name: "twitter:url",
         content: "https://www.collabconnect.co.in/",
       },
-
       {
         name: "msapplication-TileColor",
         content: "#FDFBF6",
@@ -152,14 +127,12 @@ export const Route = createFileRoute("/")({
         rel: "canonical",
         href: "https://www.collabconnect.co.in/",
       },
-
       {
         rel: "icon",
         type: "image/jpeg",
         sizes: "512x512",
         href: "/favicon.jpg",
       },
-
       {
         rel: "apple-touch-icon",
         sizes: "512x512",
@@ -168,6 +141,7 @@ export const Route = createFileRoute("/")({
     ],
 
     scripts: [
+      // ProfessionalService Schema
       {
         type: "application/ld+json",
         children: JSON.stringify({
@@ -186,57 +160,42 @@ export const Route = createFileRoute("/")({
 
           email: "work.collabconnect@gmail.com",
 
-          areaServed: {
-            "@type": "Country",
-            name: "India",
-          },
-          {
+          areaServed: [
+            {
+              "@type": "Country",
+              name: "India",
+            },
+            {
+              "@type": "Place",
+              name: "Worldwide",
+            },
+          ],
 
-    "@type": "Place",
-
-    name: "Worldwide",
-
-  },
-
-          
-serviceType: [
-  "Digital Marketing",
-  "Social Media Management",
-  "Social Media Marketing",
-  "Instagram Marketing",
-  "Video Editing",
-  "Graphic Design",
-  "UGC Content Creation",
-  "Influencer Marketing",
-  "Content Strategy",
-  "Brand Campaign Management",
-  "Social Media Management for Small Businesses",
-  "Facebook Management",
-  "Facebook Ads",
-  "Facebook Marketing",
-  "Instagram Growth",
-  "Lead Generation by Content",
-  "Customer Conversion",
-  "Brand Management",
-],
-
+          serviceType: [
+            "Digital Marketing",
+            "Social Media Management",
+            "Social Media Marketing",
+            "Instagram Marketing",
+            "Video Editing",
+            "Graphic Design",
+            "UGC Content Creation",
+            "Influencer Marketing",
+            "Content Strategy",
+            "Brand Campaign Management",
+            "Social Media Management for Small Businesses",
+            "Facebook Management",
+            "Facebook Ads",
+            "Facebook Marketing",
+            "Instagram Growth",
+            "Lead Generation",
+            "Customer Conversion",
+            "Brand Management",
+          ],
 
           sameAs: [
             "https://www.instagram.com/_collab.connect",
             "https://www.threads.net/@veer.collabs",
           ],
-        }),
-      },
-
-      {
-        type: "application/ld+json",
-        children: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-
-          name: "CollabConnect",
-
-          url: "https://www.collabconnect.co.in/",
         }),
       },
     ],
@@ -264,7 +223,6 @@ function Index() {
 
       <Footer />
       <Whatsapp />
-       
     </div>
   );
 }

@@ -16,6 +16,12 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 const SITE_URL = "https://www.collabconnect.co.in";
 const BRAND_LOGO = `${SITE_URL}/collabconnect-navbar-icon.png`;
 
+const SITE_TITLE =
+  "CollabConnect | Digital Marketing & Social Media Agency India";
+
+const SITE_DESCRIPTION =
+  "CollabConnect is a digital marketing and social media agency in India helping startups, small businesses, coaches, restaurants and global brands grow through social media management, video editing, graphic design, UGC and influencer marketing. Serving businesses in India and worldwide.";
+
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -103,25 +109,17 @@ export const Route = createRootRouteWithContext<{
       },
 
       {
-        title:
-          "CollabConnect | Influencer Marketing & Social Media Management",
+        title: SITE_TITLE,
       },
 
       {
         name: "description",
-        content:
-          "CollabConnect is an influencer marketing and social media management agency connecting brands with verified creators for UGC content, paid collaborations, brand campaigns and social media growth across India.",
+        content: SITE_DESCRIPTION,
       },
 
       {
         name: "author",
         content: "CollabConnect",
-      },
-
-      {
-        name: "keywords",
-        content:
-          "CollabConnect, Influencer Marketing India, Influencer Marketing Agency, Social Media Management, Social Media Marketing, SMM, Social Media Agency, Brand Collaboration, Creator Collaboration, UGC Creators, Instagram Influencers, Paid Collaboration, Barter Collaboration, Brand Deals, PR Campaigns, Social Media Campaign, Content Creation, Nano Influencers, Micro Influencers, Creator Platform",
       },
 
       {
@@ -132,7 +130,7 @@ export const Route = createRootRouteWithContext<{
 
       {
         name: "theme-color",
-        content: "#E9C6A8",
+        content: "#FDFBF6",
       },
 
       {
@@ -153,14 +151,12 @@ export const Route = createRootRouteWithContext<{
 
       {
         property: "og:title",
-        content:
-          "CollabConnect | Influencer Marketing & Social Media Management",
+        content: SITE_TITLE,
       },
 
       {
         property: "og:description",
-        content:
-          "Connect brands with verified creators for influencer marketing, UGC content, paid collaborations and social media campaigns across India.",
+        content: SITE_DESCRIPTION,
       },
 
       {
@@ -186,7 +182,7 @@ export const Route = createRootRouteWithContext<{
       {
         property: "og:image:alt",
         content:
-          "CollabConnect - Influencer Marketing Platform for Brands and Creators",
+          "CollabConnect - Digital Marketing and Social Media Management Agency",
       },
 
       // Twitter / X
@@ -197,14 +193,12 @@ export const Route = createRootRouteWithContext<{
 
       {
         name: "twitter:title",
-        content:
-          "CollabConnect | Influencer Marketing & Social Media Management",
+        content: SITE_TITLE,
       },
 
       {
         name: "twitter:description",
-        content:
-          "India's influencer marketing and social media management agency connecting brands with creators.",
+        content: SITE_DESCRIPTION,
       },
 
       {
@@ -216,6 +210,11 @@ export const Route = createRootRouteWithContext<{
         name: "twitter:url",
         content: `${SITE_URL}/`,
       },
+
+      {
+        name: "msapplication-TileColor",
+        content: "#FDFBF6",
+      },
     ],
 
     links: [
@@ -224,7 +223,7 @@ export const Route = createRootRouteWithContext<{
         href: `${SITE_URL}/`,
       },
 
-      // Official CollabConnect Favicon
+      // Favicon
       {
         rel: "icon",
         href: BRAND_LOGO,
@@ -289,8 +288,37 @@ function RootShell({ children }: { children: ReactNode }) {
                 name: "CollabConnect",
                 url: `${SITE_URL}/`,
                 logo: BRAND_LOGO,
+
+                description: SITE_DESCRIPTION,
+
+                areaServed: [
+                  {
+                    "@type": "Country",
+                    name: "India",
+                  },
+                  {
+                    "@type": "Place",
+                    name: "Worldwide",
+                  },
+                ],
+
+                knowsAbout: [
+                  "Digital Marketing",
+                  "Social Media Management",
+                  "Social Media Marketing",
+                  "Video Editing",
+                  "Graphic Design",
+                  "UGC Content Creation",
+                  "Influencer Marketing",
+                  "Content Strategy",
+                  "Brand Campaign Management",
+                  "Instagram Marketing",
+                  "Facebook Marketing",
+                  "Lead Generation",
+                ],
+
                 sameAs: [
-                  "https://www.instagram.com/veer.collabs",
+                  "https://www.instagram.com/_collab.connect",
                   "https://www.threads.net/@veer.collabs",
                 ],
               },
@@ -299,8 +327,9 @@ function RootShell({ children }: { children: ReactNode }) {
                 "@context": "https://schema.org",
                 "@type": "WebSite",
                 name: "CollabConnect",
-                alternateName: "CollabConnect",
+                alternateName: "Collab Connect Agency",
                 url: `${SITE_URL}/`,
+                inLanguage: "en-IN",
               },
             ]),
           }}

@@ -12,11 +12,15 @@ import { Contact } from "@/components/site/Contact";
 import { Footer } from "@/components/site/Footer";
 import { Whatsapp } from "@/components/site/Whatsapp";
 
+
 const title =
-  "CollabConnect | Influencer Marketing & Social Media Management Agency";
+  "CollabConnect | Digital Marketing & Social Media Agency India";
+
+
 
 const description =
-  "CollabConnect is an influencer marketing and social media management agency connecting brands with creators for UGC content, paid collaborations, brand campaigns, content strategy and social media growth across India.";
+  "CollabConnect is a digital marketing and social media agency in India helping startups, small businesses, coaches, restaurants and global brands grow through social media management, video editing, graphic design, UGC and influencer marketing, providing help to get paid and barter collaborations across the world and also in india.";
+
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -33,7 +37,7 @@ export const Route = createFileRoute("/")({
       {
         name: "keywords",
         content:
-          "CollabConnect, influencer marketing agency, influencer marketing India, social media management, social media marketing, SMM, social media agency, brand collaboration, creator collaboration, UGC creators, Instagram influencers, paid collaboration, barter collaboration, brand deals, PR campaigns, social media campaigns, content strategy, Instagram management, creator growth, follower growth, reel growth, nano influencers, micro influencers",
+          "CollabConnect, digital marketing agency India, social media marketing agency India, social media management agency, digital marketing for small businesses, social media management for startups, marketing agency for coaches, restaurant social media marketing, video editing agency India, graphic design agency India, UGC agency India, influencer marketing agency India, outsourced social media management, international digital marketing agency, influencer marketing agency, influencer marketing India, social media management, social media marketing, SMM, social media agency, brand collaboration, creator collaboration, UGC creators, Instagram influencers, paid collaboration, barter collaboration, brand deals, PR campaigns, social media campaigns, content strategy, Instagram management, creator growth, follower growth, reel growth, nano influencers, micro influencers",
       },
 
       {
@@ -186,15 +190,36 @@ export const Route = createFileRoute("/")({
             "@type": "Country",
             name: "India",
           },
+          {
 
-          serviceType: [
-            "Influencer Marketing",
-            "Social Media Management",
-            "Social Media Marketing",
-            "UGC Content",
-            "Brand Collaborations",
-            "Content Strategy",
-          ],
+    "@type": "Place",
+
+    name: "Worldwide",
+
+  },
+
+          
+serviceType: [
+  "Digital Marketing",
+  "Social Media Management",
+  "Social Media Marketing",
+  "Instagram Marketing",
+  "Video Editing",
+  "Graphic Design",
+  "UGC Content Creation",
+  "Influencer Marketing",
+  "Content Strategy",
+  "Brand Campaign Management",
+  "Social Media Management for Small Businesses",
+  "Facebook Management",
+  "Facebook Ads",
+  "Facebook Marketing",
+  "Instagram Growth",
+  "Lead Generation by Content",
+  "Customer Conversion",
+  "Brand Management",
+],
+
 
           sameAs: [
             "https://www.instagram.com/_collab.connect",

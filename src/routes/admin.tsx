@@ -3240,7 +3240,7 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
               </tr>
             `).join("");
 
-            const upiId = "chahat.wontexit@ptaxis";
+            const upiId = "mercy0219@ptaxis";
 
 const upiLink = `upi://pay?pa=${upiId}&pn=CollabConnect&am=${Number(balance).toFixed(2)}&cu=INR&tn=${selectedInvoice.invoice_number}`;
 

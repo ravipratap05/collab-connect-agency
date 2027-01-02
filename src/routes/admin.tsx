@@ -3242,9 +3242,13 @@ const sendInvoiceEmail = async (invoice: InvoiceRecord) => {
 
             const upiId = "ravi.pratap0219@ptaxis";
 
+const showPaymentQR = balance > 0;
+
 const upiLink = `upi://pay?pa=${upiId}&pn=CollabConnect&am=${Number(balance).toFixed(2)}&cu=INR&tn=${selectedInvoice.invoice_number}`;
 
-const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiLink)}`;
+const qrCodeUrl = showPaymentQR
+  ? `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiLink)}`
+  : "";
 
             const html = `
               <!DOCTYPE html>
@@ -3285,25 +3289,27 @@ const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data
                   <div class="row"><span>Billing Period</span><strong>${formatDate(selectedInvoice.billing_period_start)} – ${formatDate(selectedInvoice.billing_period_end)}</strong></div>
                   <div class="row"><span>Issue Date</span><strong>${formatDate(selectedInvoice.issue_date)}</strong></div>
                   <div class="row"><span>Due Date</span><strong>${formatDate(selectedInvoice.due_date)}</strong></div>
-                 <div class="row">
-  <span>UPI ID</span>
-  <strong>${upiId}</strong>
-</div>
+                 ${showPaymentQR ? `
+  <div class="row">
+    <span>UPI ID</span>
+    <strong>${upiId}</strong>
+  </div>
 
-<div style="margin-top:25px; text-align:center; padding:20px; border:1px solid #ddd; border-radius:8px;">
-  <h3 style="color:#552632;">SCAN & PAY</h3>
+  <div style="margin-top:25px; text-align:center; padding:20px; border:1px solid #ddd; border-radius:8px;">
+    <h3 style="color:#552632;">SCAN & PAY</h3>
 
-  <img
-    src="${qrCodeUrl}"
-    width="160"
-    height="160"
-    alt="UPI Payment QR"
-  />
+    <img
+      src="${qrCodeUrl}"
+      width="160"
+      height="160"
+      alt="UPI Payment QR"
+    />
 
-  <p style="font-size:12px; color:#555;">
-    Scan using any UPI app to pay
-  </p>
-</div>
+    <p style="font-size:12px; color:#555;">
+      Scan using any UPI app to pay
+    </p>
+  </div>
+` : ""}
                 </div>
 
                 <div class="section">
